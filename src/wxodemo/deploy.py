@@ -67,6 +67,8 @@ def _step_actions(step: DeployStep) -> list[Action]:
     if step.kind == "tool_pkg":
         args = ["tools", "import", "-k", "python", "-p", path]
         args += ["-f", str(step.entry), "-r", str(step.requirements)]
+        if step.app_id:
+            args += ["-a", step.app_id]
         return [Action(f"Tool package {name}", args)]
     if step.kind == "kb":
         return [Action(f"Knowledge base {name}", ["knowledge-bases", "import", "-f", path])]

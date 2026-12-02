@@ -331,6 +331,15 @@ def test_tool_package_step_passes_entry_and_requirements():
     ]
 
 
+def test_tool_package_step_binds_connection_only_when_app_id_is_set():
+    entry, reqs = Path("p") / "e.py", Path("p") / "r.txt"
+    step = DeployStep("tool_pkg", Path("p"), entry=entry, requirements=reqs, app_id="my_conn")
+    (action,) = deploy._step_actions(step)
+    assert action.args[-2:] == ["-a", "my_conn"]
+    (plain,) = deploy._step_actions(DeployStep("tool_pkg", Path("p"), entry=entry, requirements=reqs))
+    assert "-a" not in plain.args
+
+
 def test_unknown_step_kind_is_a_programming_error():
     with pytest.raises(ValueError, match="unknown deploy step kind"):
         deploy._step_actions(DeployStep("mystery", Path("x")))

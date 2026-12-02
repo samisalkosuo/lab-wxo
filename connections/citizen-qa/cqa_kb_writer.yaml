@@ -1,0 +1,20 @@
+# Connection used by the citizen-qa write tool (cqa_write_kb_entry). Contains no secrets.
+#
+# After `python wxodemo.py deploy citizen-qa` the demo owner sets the credentials once
+# (secrets are NOT stored in this repo; run these in your own shell, with your own key):
+#
+#   orchestrate connections set-credentials -a cqa_kb_writer --env draft -e api_key=<WXO API key> -e url=<WXO service instance URL>
+#   orchestrate connections set-credentials -a cqa_kb_writer --env live  -e api_key=<WXO API key> -e url=<WXO service instance URL>
+#
+# The key must be allowed to write knowledge bases. Optional extra key: iam_url (token endpoint),
+# default https://iam.cloud.ibm.com/identity/token.
+spec_version: v1
+kind: connection
+app_id: cqa_kb_writer
+environments:
+  draft:
+    kind: key_value
+    type: team
+  live:
+    kind: key_value
+    type: team

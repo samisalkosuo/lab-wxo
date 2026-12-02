@@ -1,0 +1,12 @@
+Tunnus: QA-WASTE-001
+Versio: 1
+Korvaa: -
+Tila: voimassa
+Voimassa alkaen: 2025-01-01
+Aihe: WASTE - Jätehuolto (Waste management)
+Vastuuhenkilö: Mikko Laine (O-102), Ympäristö- ja jätehuolto
+Kysymys: Kuinka usein sekajäteastia tyhjennetään?
+Vastaavat kysymykset: Milloin roskis tyhjennetään; Jäteastian tyhjennysväli; Kuinka usein roskat haetaan
+Vastaus: Omakotitalojen sekajäteastia tyhjennetään kerran neljässä viikossa.
+Lähde: Koivurannan jätehuoltomääräykset, 12 §
+Huomautus: Tämä on Koivurannan kaupungin esimerkkisisältö demoa varten.

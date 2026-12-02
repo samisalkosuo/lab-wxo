@@ -1,0 +1,12 @@
+Tunnus: QA-DAYCARE-003
+Versio: 1
+Korvaa: -
+Tila: voimassa
+Voimassa alkaen: 2025-01-01
+Aihe: DAYCARE - Varhaiskasvatus (Early childhood education)
+Vastuuhenkilö: Helena Koskinen (O-103), Varhaiskasvatus
+Kysymys: Mihin aikaan päiväkodit ovat auki?
+Vastaavat kysymykset: Päiväkodin aukioloaika; Milloin päiväkoti sulkeutuu; Päivähoidon aukioloajat
+Vastaus: Koivurannan päiväkodit ovat auki arkisin kello 6.30–17.00. Iltahoitoa ei ole.
+Lähde: Koivurannan varhaiskasvatuksen hakuohje 2025, 5 §
+Huomautus: Tämä on Koivurannan kaupungin esimerkkisisältö demoa varten.

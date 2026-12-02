@@ -1,0 +1,12 @@
+Tunnus: QA-WASTE-002
+Versio: 1
+Korvaa: -
+Tila: voimassa
+Voimassa alkaen: 2025-01-01
+Aihe: WASTE - Jätehuolto (Waste management)
+Vastuuhenkilö: Mikko Laine (O-102), Ympäristö- ja jätehuolto
+Kysymys: Miten saan isot jätteet pois kotoa?
+Vastaavat kysymykset: Huonekalujen hävittäminen; Isojen jätteiden nouto; Sohvan vienti jäteasemalle
+Vastaus: Isoja jätteitä, kuten huonekaluja, voi tuoda maksutta Koivurannan jäteasemalle tai tilata noudon. Nouto maksaa 40 euroa ja se tilataan jätehuollon asiakaspalvelusta. Jäte noudetaan sovittuna arkipäivänä.
+Lähde: Koivurannan jätehuoltomääräykset, 15 §
+Huomautus: Tämä on Koivurannan kaupungin esimerkkisisältö demoa varten.

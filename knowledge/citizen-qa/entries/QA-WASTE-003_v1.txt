@@ -1,0 +1,12 @@
+Tunnus: QA-WASTE-003
+Versio: 1
+Korvaa: -
+Tila: voimassa
+Voimassa alkaen: 2025-01-01
+Aihe: WASTE - Jätehuolto (Waste management)
+Vastuuhenkilö: Mikko Laine (O-102), Ympäristö- ja jätehuolto
+Kysymys: Mihin lasipakkaukset kuuluvat?
+Vastaavat kysymykset: Lasipurkkien kierrätys; Mihin laitan lasipullot; Lasinkeräys
+Vastaus: Lasipakkaukset, kuten purkit ja pullot, kuuluvat lasinkeräysastiaan kierrätyspisteellä. Pakkaukset tyhjennetään, mutta niitä ei tarvitse pestä. Ikkunalasi ja juomalasit kuuluvat sekajätteeseen.
+Lähde: Koivurannan jätehuoltomääräykset, 9 §
+Huomautus: Tämä on Koivurannan kaupungin esimerkkisisältö demoa varten.

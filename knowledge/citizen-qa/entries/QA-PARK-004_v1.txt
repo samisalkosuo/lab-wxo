@@ -1,0 +1,12 @@
+Tunnus: QA-PARK-004
+Versio: 1
+Korvaa: -
+Tila: voimassa
+Voimassa alkaen: 2025-01-01
+Aihe: PARK - Pysäköinti ja liikenne (Parking and traffic)
+Vastuuhenkilö: Aino Virtanen (O-101), Liikennepalvelut
+Kysymys: Miten haen vammaisen pysäköintilupaa?
+Vastaavat kysymykset: Invapysäköintilupa; Invapaikan lupa; Vammaisen pysäköintitunnus
+Vastaus: Vammaisen pysäköintilupaa haetaan Koivurannan kaupungin liikennepalveluista lomakkeella, johon liitetään lääkärinlausunto. Lupa on maksuton ja se myönnetään enintään viideksi vuodeksi.
+Lähde: Koivurannan kaupungin pysäköintitaksa 2025, 8 §
+Huomautus: Tämä on Koivurannan kaupungin esimerkkisisältö demoa varten.

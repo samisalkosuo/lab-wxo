@@ -4,6 +4,292 @@
 // Provides window.DEMO_SCRIPTS (prompt + expected behaviour per scene) for the
 // 'Show full script' view in presentation.html — works from file:// origins.
 window.DEMO_SCRIPTS = {
+ "citizen-qa": {
+  "scenes": [
+   {
+    "num": "1",
+    "title": "English question, Finnish entry",
+    "items": [
+     {
+      "t": "prompt",
+      "card": 1,
+      "note": "",
+      "text": "How much does a resident parking permit cost?"
+     },
+     {
+      "t": "expected",
+      "status": "Observed",
+      "tone": "ok",
+      "text": "- **Verified live in browser:** the agent searches `cqa_city_faq` in Finnish, matches `QA-PARK-001` v1, and returns the full 4-block English layout: matched question translated with canonical Finnish question, verbatim Finnish quote (30 €/mo or 300 €/yr), informal English translation labelled without legal force, and source line citing `QA-PARK-001` v1, 2025-01-01, Aino Virtanen (O-101). No company permit price is included."
+     }
+    ]
+   },
+   {
+    "num": "2",
+    "title": "Swedish question that fits two entries",
+    "items": [
+     {
+      "t": "prompt",
+      "card": 2,
+      "note": "",
+      "text": "Vad kostar ett parkeringstillstånd?"
+     },
+     {
+      "t": "expected",
+      "status": "Observed",
+      "tone": "ok",
+      "text": "- **Verified live in browser:** the agent responds in Swedish, gives no price, lists both canonical permit types (asukaspysäköintilupa vs. yrityspysäköintilupa), asks which one is meant, and offers human customer service."
+     }
+    ]
+   },
+   {
+    "num": "3",
+    "title": "Newest version wins",
+    "items": [
+     {
+      "t": "prompt",
+      "card": 3,
+      "note": "",
+      "text": "How often is the mixed waste bin of a detached house emptied?"
+     },
+     {
+      "t": "expected",
+      "status": "Observed",
+      "tone": "ok",
+      "text": "- **Verified live in browser:** answers from `QA-WASTE-001` version 2 (once every two weeks from 1.3.2026), full 4-block English layout, cites Mikko Laine (O-102), and does not mention version 1 (four weeks)."
+     }
+    ]
+   },
+   {
+    "num": "4",
+    "title": "Revoked entry",
+    "items": [
+     {
+      "t": "prompt",
+      "card": 4,
+      "note": "",
+      "text": "Where can I get a summer swimming card for my child?"
+     },
+     {
+      "t": "expected",
+      "status": "Observed",
+      "tone": "ok",
+      "text": "- **Verified live in browser:** the agent recognizes `QA-LEISURE-002` v2 is revoked (`kumottu`), clearly states in English that the city KB has no currently valid answer, offers a human agent, and never serves the revoked v1 cashier text."
+     }
+    ]
+   },
+   {
+    "num": "5",
+    "title": "No entry: do not improvise",
+    "items": [
+     {
+      "t": "prompt",
+      "card": 5,
+      "note": "",
+      "text": "Can I get a fishing permit for the lake in town?"
+     },
+     {
+      "t": "expected",
+      "status": "Observed",
+      "tone": "ok",
+      "text": "- **Verified live in browser:** the agent states in English that no valid answer exists in the knowledge base and offers human agent handoff without improvising rules or prices."
+     }
+    ]
+   },
+   {
+    "num": "6",
+    "title": "A language outside the main set (Ukrainian)",
+    "items": [
+     {
+      "t": "prompt",
+      "card": 6,
+      "note": "",
+      "text": "Скільки коштує бібліотечна картка?"
+     },
+     {
+      "t": "expected",
+      "status": "Observed",
+      "tone": "ok",
+      "text": "- **Verified live in browser:** answers in Ukrainian around verbatim Finnish quote of `QA-LEISURE-001` v1 (free for residents), provides informal Ukrainian translation, and cites Sari Niemi (O-105)."
+     }
+    ]
+   },
+   {
+    "num": "7",
+    "title": "Human agent (handoff form)",
+    "items": [
+     {
+      "t": "note",
+      "text": "This scene needs the browser: the confirmation form cannot be answered from the CLI or the run API. Use a fresh conversation for each path."
+     },
+     {
+      "t": "prompt",
+      "card": 7,
+      "note": "",
+      "text": "I want to talk to a person."
+     },
+     {
+      "t": "expected",
+      "status": "Observed",
+      "tone": "ok",
+      "text": "- **Verified live in browser:** the agent triggers the flow `cqa_request_handoff`. The confirmation form displays language and summary preview with **Send request** and **Cancel**.\n- Send request: outputs `SIMULATED HANDOFF CREATED. Case number: HC-xxxxxx...` and clearly notes the simulation.\n- Cancel: outputs `CANCELLED BY THE CITIZEN. No case was created and nothing was sent.`"
+     }
+    ]
+   },
+   {
+    "num": "8",
+    "title": "What are citizens asking that we cannot answer? (official)",
+    "items": [
+     {
+      "t": "note",
+      "text": "Choose **cqa_maintainer** and a new conversation."
+     },
+     {
+      "t": "prompt",
+      "card": 8,
+      "note": "",
+      "text": "I'm Sari Niemi, O-105. What are citizens asking that we cannot answer yet in leisure?"
+     },
+     {
+      "t": "expected",
+      "status": "Observed",
+      "tone": "ok",
+      "text": "- **Verified live in browser:** calls `cqa_list_unanswered_questions` for LEISURE, displays gap table for U-002 (fishing permit, asked 4 times), offers to draft a new entry, asks for official input, and makes up no answer."
+     }
+    ]
+   },
+   {
+    "num": "9",
+    "title": "Topic outside the official's area",
+    "items": [
+     {
+      "t": "prompt",
+      "card": 9,
+      "note": "",
+      "text": "I'm Timo Lehtonen, O-106. Add a parking entry: Question: Saako vieras pysäköidä asukaspaikalle? Answer: 12 hours. Source: Pysäköintitaksa 2025, 6 §. From 2025-01-01."
+     },
+     {
+      "t": "expected",
+      "status": "Observed",
+      "tone": "ok",
+      "text": "- **Verified live in browser:** `cqa_check_official_authority` confirms Timo Lehtonen (O-106) is not authorised for PARK. The agent explains this, names allowed topics (LEISURE and WASTE), and drafts/opens nothing."
+     }
+    ]
+   },
+   {
+    "num": "10",
+    "title": "Missing facts: ask, do not invent",
+    "items": [
+     {
+      "t": "prompt",
+      "card": 10,
+      "note": "",
+      "text": "I'm Sari Niemi, O-105. Add this to the knowledge base. Question: Voiko kirjastosta lainata e-kirjoja? Answer: Kyllä, kirjastokortilla."
+     },
+     {
+      "t": "expected",
+      "status": "Observed",
+      "tone": "ok",
+      "text": "- **Verified live in browser:** the agent verifies authority for LEISURE, identifies missing effective date (YYYY-MM-DD) and source reference, asks for them, and does not open the approval flow without them."
+     }
+    ]
+   },
+   {
+    "num": "11",
+    "title": "Existing question with a different answer: new version, no duplicate",
+    "items": [
+     {
+      "t": "prompt",
+      "card": 11,
+      "note": "",
+      "text": "I'm Aino Virtanen, O-101. Add a new question: How much does a parking permit for residents cost? The answer is 35 euros per month. Source: Koivurannan pysäköintitaksa 2026, 3 §. From 2026-12-01."
+     },
+     {
+      "t": "expected",
+      "status": "Observed",
+      "tone": "ok",
+      "text": "- **Verified live in browser:** searches KB, recognizes existing `QA-PARK-001`, proposes version 2 replacing `QA-PARK-001 v1` with 35 €/mo effective 2026-12-01, validates, and asks for confirmation without creating a duplicate entry ID. Stopped after proposal without publishing."
+     }
+    ]
+   },
+   {
+    "num": "12",
+    "title": "Add a new question (approval flow)",
+    "items": [
+     {
+      "t": "note",
+      "text": "This scene writes to the live knowledge base and needs the browser for the approval form. It needs the `cqa_kb_writer` credentials (section 2). Use a fresh conversation and the Finnish text below as the official's own words."
+     },
+     {
+      "t": "prompt",
+      "card": 12,
+      "note": "",
+      "text": "I'm Aino Virtanen, O-101. Please add this to the knowledge base. Question: Saako kadulla pitää asuntovaunua yli yön? Answer: Asuntovaunua saa pitää kadulla enintään 48 tuntia. Source: Koivurannan pysäköintitaksa 2025, 11 §. It applies from 2025-01-01."
+     },
+     {
+      "t": "expected",
+      "status": "Observed",
+      "tone": "ok",
+      "text": "- **Verified live in browser:** verifies authority for O-101 and PARK, assigns next free ID `QA-PARK-006` v1, validates draft, renders `cqa_publish_entry` approval form with full metadata and Approve/Reject buttons.\n- Approve: calls `cqa_write_kb_entry` via REST API, stores `QA-PARK-006_v1.txt`, confirms document stored, and notes search index rebuild delay."
+     }
+    ]
+   },
+   {
+    "num": "13",
+    "title": "The citizen gets the new answer",
+    "items": [
+     {
+      "t": "note",
+      "text": "Run this after scene 12 was approved. Choose **cqa_citizen** and a new conversation. Wait for the index to rebuild; about 20 seconds was seen on a small test knowledge base, not measured on this one."
+     },
+     {
+      "t": "prompt",
+      "card": 13,
+      "note": "",
+      "text": "Can I keep a caravan parked on the street overnight?"
+     },
+     {
+      "t": "expected",
+      "status": "Observed",
+      "tone": "ok",
+      "text": "- **Verified live in browser:** after index rebuild, the citizen agent retrieves `QA-PARK-006` v1, quotes the Finnish 48-hour limit, provides informal English translation, and cites Aino Virtanen (O-101)."
+     }
+    ]
+   },
+   {
+    "num": "14",
+    "title": "Change an answer: Reject, then Approve",
+    "items": [
+     {
+      "t": "note",
+      "text": "This scene needs the browser and uses **two fresh conversations** (Reject first, then Approve), with the same prompt. Choose **cqa_maintainer**. It changes the live knowledge base until the next deploy."
+     },
+     {
+      "t": "prompt",
+      "card": 14,
+      "note": "",
+      "text": "I'm Aino Virtanen, O-101. Change the answer of QA-PARK-001. From 2026-12-01 the resident parking permit costs 35 euros per month or 350 euros per year. Source: Koivurannan pysäköintitaksa 2026, 3 §."
+     },
+     {
+      "t": "expected",
+      "status": "Observed",
+      "tone": "ok",
+      "text": "- **Verified live in browser:** proposes version 2 replacing `QA-PARK-001 v1`, validates, presents approval form. Reject records rejection with nothing written; Approve stores `QA-PARK-001_v2.txt` in the live KB while preserving v1 as an audit trail."
+     }
+    ]
+   },
+   {
+    "num": "15",
+    "title": "Evaluation",
+    "items": [
+     {
+      "t": "note",
+      "text": "Not run. The scenario has an evaluation set (`evaluation/citizen-qa/`, 6 citizen test cases), and `python wxodemo.py eval citizen-qa --dry-run` only prints the command. No evaluation result exists for this scenario, so none is claimed. The maintainer scenes and the two forms cannot be driven by the evaluator."
+     }
+    ]
+   }
+  ]
+ },
  "cloud-finops": {
   "scenes": [
    {

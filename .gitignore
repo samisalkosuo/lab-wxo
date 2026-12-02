@@ -2,7 +2,7 @@
 export/
 evaluation/**/results
 standalone/**/results
-
+api-keys*.csv
 
 # Environment & Secrets
 env.cfg

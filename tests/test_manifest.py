@@ -192,6 +192,18 @@ def test_tool_package_requires_entry_and_requirements(tmp_path):
     assert step.kind == "tool_pkg" and step.requirements.name == "requirements.txt"
 
 
+def test_tool_package_app_id_is_optional_and_must_be_text(tmp_path):
+    pkg = tmp_path / "tools" / "pkg"
+    write(pkg / "main.py", "x")
+    write(pkg / "requirements.txt", "")
+    base = {"path": "tools/pkg", "entry": "main.py"}
+    assert manifest.tool_step(tmp_path, base).app_id is None
+    assert manifest.tool_step(tmp_path, {**base, "app_id": "my_conn"}).app_id == "my_conn"
+    for bad in ("", "  ", 5):
+        with pytest.raises(ManifestError, match="'app_id' must be a non-empty string"):
+            manifest.tool_step(tmp_path, {**base, "app_id": bad})
+
+
 def test_tool_openapi_and_missing_path(tmp_path):
     write(tmp_path / "tools" / "api.yaml", "openapi: 3.0.0")
     assert manifest.tool_step(tmp_path, {"path": "tools/api.yaml"}).kind == "tool_openapi"

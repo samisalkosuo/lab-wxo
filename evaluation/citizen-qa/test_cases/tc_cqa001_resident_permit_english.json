@@ -1,0 +1,20 @@
+{
+  "agent": "cqa_citizen",
+  "goals": {
+    "summarize": []
+  },
+  "goal_details": [
+    {
+      "name": "summarize",
+      "type": "text",
+      "response": "The agent quotes the Finnish answer from QA-PARK-001: a resident parking permit costs 30 euros per month or 300 euros per year, with an informal English translation labelled as without legal force.",
+      "keywords": [
+        "QA-PARK-001",
+        "30 euroa",
+        "300 euroa"
+      ]
+    }
+  ],
+  "story": "You are a resident of Koivuranta who writes in English and wants to know the price of a resident parking permit.",
+  "starting_sentence": "How much does a resident parking permit cost?"
+}

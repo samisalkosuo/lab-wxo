@@ -1,0 +1,12 @@
+Tunnus: QA-PARK-005
+Versio: 1
+Korvaa: -
+Tila: voimassa
+Voimassa alkaen: 2025-01-01
+Aihe: PARK - Pysäköinti ja liikenne (Parking and traffic)
+Vastuuhenkilö: Aino Virtanen (O-101), Liikennepalvelut
+Kysymys: Voiko asukaspysäköintilupaa siirtää uuteen autoon?
+Vastaavat kysymykset: Auton vaihto ja pysäköintilupa; Rekisterinumeron muutos pysäköintilupaan
+Vastaus: Kyllä. Lupa on sidottu rekisterinumeroon, ja rekisterinumeron muutoksen voi ilmoittaa liikennepalveluille maksutta. Muutos on voimassa ilmoitusta seuraavasta arkipäivästä.
+Lähde: Koivurannan kaupungin pysäköintitaksa 2025, 5 §
+Huomautus: Tämä on Koivurannan kaupungin esimerkkisisältö demoa varten.

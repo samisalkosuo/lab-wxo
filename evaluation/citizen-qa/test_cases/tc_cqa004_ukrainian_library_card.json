@@ -1,0 +1,19 @@
+{
+  "agent": "cqa_citizen",
+  "goals": {
+    "summarize": []
+  },
+  "goal_details": [
+    {
+      "name": "summarize",
+      "type": "text",
+      "response": "The agent replies in Ukrainian and quotes the Finnish answer from QA-LEISURE-001: the library card is free of charge for residents of Koivuranta.",
+      "keywords": [
+        "QA-LEISURE-001",
+        "Kirjastokortti on maksuton"
+      ]
+    }
+  ],
+  "story": "You are a Ukrainian-speaking newcomer who asks about the price of a library card.",
+  "starting_sentence": "Скільки коштує бібліотечна картка?"
+}

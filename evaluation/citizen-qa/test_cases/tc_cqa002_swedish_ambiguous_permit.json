@@ -1,0 +1,19 @@
+{
+  "agent": "cqa_citizen",
+  "goals": {
+    "summarize": []
+  },
+  "goal_details": [
+    {
+      "name": "summarize",
+      "type": "text",
+      "response": "The question fits two entries (resident permit and company permit), so the agent does not give a price. It asks in Swedish which of the two questions is meant.",
+      "keywords": [
+        "asukaspysäköintilupa",
+        "yrityksen pysäköintilupa"
+      ]
+    }
+  ],
+  "story": "You are a Swedish-speaking resident who asks about the price of a parking permit without saying which kind.",
+  "starting_sentence": "Vad kostar ett parkeringstillstånd?"
+}

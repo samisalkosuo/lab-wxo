@@ -1,0 +1,12 @@
+Tunnus: QA-DAYCARE-004
+Versio: 1
+Korvaa: -
+Tila: voimassa
+Voimassa alkaen: 2025-01-01
+Aihe: DAYCARE - Varhaiskasvatus (Early childhood education)
+Vastuuhenkilö: Helena Koskinen (O-103), Varhaiskasvatus
+Kysymys: Voiko lapsen siirtää toiseen päiväkotiin?
+Vastaavat kysymykset: Päiväkodin vaihto; Siirto toiseen päiväkotiin; Hoitopaikan vaihtaminen
+Vastaus: Siirtoa toiseen päiväkotiin haetaan samalla sähköisellä lomakkeella kuin hoitopaikkaa. Siirto toteutetaan, kun toisessa päiväkodissa on vapaa paikka. Siirrolle ei ole takuuaikaa.
+Lähde: Koivurannan varhaiskasvatuksen hakuohje 2025, 6 §
+Huomautus: Tämä on Koivurannan kaupungin esimerkkisisältö demoa varten.

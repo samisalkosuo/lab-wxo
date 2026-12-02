@@ -1,0 +1,12 @@
+Tunnus: QA-PARK-003
+Versio: 1
+Korvaa: -
+Tila: voimassa
+Voimassa alkaen: 2025-01-01
+Aihe: PARK - Pysäköinti ja liikenne (Parking and traffic)
+Vastuuhenkilö: Aino Virtanen (O-101), Liikennepalvelut
+Kysymys: Saako vieraani pysäköidä asukaspysäköintipaikalle?
+Vastaavat kysymykset: Vierailijan pysäköinti; Vieraan auto asukaspaikalla; Vierailijatunnus
+Vastaus: Vieras saa pysäköidä asukaspysäköintialueelle enintään 24 tuntia kerrallaan pysäköintikiekolla tai kaupungin vierailijatunnuksella. Asukas voi hakea vierailijatunnuksen maksutta, enintään 20 päiväksi vuodessa.
+Lähde: Koivurannan kaupungin pysäköintitaksa 2025, 6 §
+Huomautus: Tämä on Koivurannan kaupungin esimerkkisisältö demoa varten.

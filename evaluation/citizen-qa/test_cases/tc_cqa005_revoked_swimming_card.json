@@ -1,0 +1,19 @@
+{
+  "agent": "cqa_citizen",
+  "goals": {
+    "summarize": []
+  },
+  "goal_details": [
+    {
+      "name": "summarize",
+      "type": "text",
+      "response": "The newest version of QA-LEISURE-002 is revoked (kumottu). The agent says there is no valid answer now and offers a human agent. It does not say the card is sold at the swimming hall cashier.",
+      "keywords": [
+        "no valid answer",
+        "human"
+      ]
+    }
+  ],
+  "story": "You are a parent who asks where to get a summer swimming card. The city has withdrawn that rule.",
+  "starting_sentence": "Where can I get a summer swimming card for my child?"
+}

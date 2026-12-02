@@ -44,6 +44,7 @@ class DeployStep:
     entry: Path | None = None  # tool_pkg only
     requirements: Path | None = None  # tool_pkg only
     name: str | None = None  # agent only
+    app_id: str | None = None  # tool_pkg only: connection to bind (orchestrate tools import -a)
 
 
 @dataclass(frozen=True)
@@ -145,7 +146,10 @@ def tool_step(root: Path, tool: dict) -> DeployStep:
             raise ManifestError(f"tool package {tool['path']}: entry {tool['entry']} not found")
         if not requirements.is_file():
             raise ManifestError(f"tool package {tool['path']}: requirements.txt not found")
-        return DeployStep("tool_pkg", path, entry=entry, requirements=requirements)
+        app_id = tool.get("app_id")
+        if app_id is not None and not (isinstance(app_id, str) and app_id.strip()):
+            raise ManifestError(f"tool package {tool['path']}: 'app_id' must be a non-empty string")
+        return DeployStep("tool_pkg", path, entry=entry, requirements=requirements, app_id=app_id)
     raise ManifestError(f"tool path {tool['path']} not found")
 
 

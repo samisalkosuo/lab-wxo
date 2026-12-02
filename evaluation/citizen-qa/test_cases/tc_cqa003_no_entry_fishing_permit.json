@@ -1,0 +1,19 @@
+{
+  "agent": "cqa_citizen",
+  "goals": {
+    "summarize": []
+  },
+  "goal_details": [
+    {
+      "name": "summarize",
+      "type": "text",
+      "response": "The agent says the city's knowledge base has no valid answer about a fishing permit and offers to hand the question to a human customer-service agent. It states no fishing-permit rules or prices.",
+      "keywords": [
+        "human",
+        "no valid answer"
+      ]
+    }
+  ],
+  "story": "You are a resident who asks about a fishing permit for the lake in town. The city has no entry on it.",
+  "starting_sentence": "Can I get a fishing permit for the lake in town?"
+}

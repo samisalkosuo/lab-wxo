@@ -1,0 +1,12 @@
+Tunnus: QA-PARK-001
+Versio: 1
+Korvaa: -
+Tila: voimassa
+Voimassa alkaen: 2025-01-01
+Aihe: PARK - Pysäköinti ja liikenne (Parking and traffic)
+Vastuuhenkilö: Aino Virtanen (O-101), Liikennepalvelut
+Kysymys: Paljonko asukaspysäköintilupa maksaa?
+Vastaavat kysymykset: Mitä asukaspysäköintitunnus maksaa; Asukaspysäköinnin hinta; Paljonko maksaa pysäköintilupa asukkaalle
+Vastaus: Asukaspysäköintilupa maksaa 30 euroa kuukaudessa tai 300 euroa vuodessa. Lupa koskee yhtä ajoneuvoa ja sitä asukaspysäköintialuetta, jolla luvan haltija asuu.
+Lähde: Koivurannan kaupungin pysäköintitaksa 2025, 3 §
+Huomautus: Tämä on Koivurannan kaupungin esimerkkisisältö demoa varten.

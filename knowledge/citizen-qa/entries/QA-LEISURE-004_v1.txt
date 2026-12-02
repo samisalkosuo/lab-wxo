@@ -1,0 +1,12 @@
+Tunnus: QA-LEISURE-004
+Versio: 1
+Korvaa: -
+Tila: voimassa
+Voimassa alkaen: 2025-01-01
+Aihe: LEISURE - Vapaa-aika ja kirjasto (Leisure and library)
+Vastuuhenkilö: Sari Niemi (O-105), Vapaa-aikapalvelut
+Kysymys: Milloin uimahalli on auki?
+Vastaavat kysymykset: Uimahallin aukioloajat; Uimahalli aukioloaika; Milloin pääsen uimaan
+Vastaus: Uimahalli on auki maanantaista perjantaihin kello 6–20 ja lauantaisin ja sunnuntaisin kello 9–17.
+Lähde: Koivurannan vapaa-aikapalveluiden aukioloajat 2025
+Huomautus: Tämä on Koivurannan kaupungin esimerkkisisältö demoa varten.

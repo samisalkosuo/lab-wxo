@@ -1,0 +1,67 @@
+# scenario.yaml - manifest for the Citizen QA scenario.
+# Field reference and a complete example: scenarios/incident-triage/scenario.yaml
+# Status stays `soon` until the user has confirmed every scene in the real WXO instance.
+#
+# Two independent agents (no supervisor), same pattern as hr-tacit-knowledge:
+#   cqa_citizen    - citizens, any language; answers from legally valid KB entries
+#   cqa_maintainer - city officials; adds or updates KB entries through an approval flow
+# smoke_agent: cqa_citizen - smoke prompts are citizen-side only; maintainer scenes need the browser.
+
+id: citizen-qa
+name: Citizen QA
+description: Multilingual citizen Q&A on legally valid city answers, plus an official-facing agent that maintains the knowledge base
+status: live
+
+smoke_agent: cqa_citizen
+
+agents:
+  - name: cqa_citizen
+    path: agents/citizen-qa
+    kind: native
+  - name: cqa_maintainer
+    path: agents/citizen-qa-maintainer
+    kind: native
+
+tools:
+  - path: tools/citizen_qa
+    entry: citizen_qa.py
+    names:
+      - cqa_check_official_authority
+      - cqa_list_unanswered_questions
+      - cqa_validate_entry
+      - cqa_create_handoff_case
+    # cqa_create_handoff_case is NOT attached: only the cqa_request_handoff flow calls it.
+    attached:
+      - cqa_check_official_authority
+      - cqa_list_unanswered_questions
+      - cqa_validate_entry
+  - path: tools/citizen_qa_writer
+    entry: citizen_qa_writer.py
+    # cqa_write_kb_entry and cqa_list_kb_entries need the key_value connection cqa_kb_writer (connections/citizen-qa/);
+    # app_id makes `deploy` bind it with `orchestrate tools import -a`.
+    app_id: cqa_kb_writer
+    names:
+      - cqa_list_kb_entries
+      - cqa_write_kb_entry
+    # cqa_write_kb_entry is NOT attached: only the cqa_publish_entry flow calls it, after human approval.
+    attached:
+      - cqa_list_kb_entries
+
+knowledge_bases:
+  - name: cqa_city_faq
+    path: knowledge/citizen-qa
+
+flows:
+  - name: cqa_publish_entry
+    path: flows/citizen_qa
+    file: cqa_publish_entry.py
+  - name: cqa_request_handoff
+    path: flows/citizen_qa
+    file: cqa_request_handoff.py
+
+evaluation:
+  path: evaluation/citizen-qa
+  tier: full
+
+demo:
+  script: docs/demo/citizen-qa-demo.md

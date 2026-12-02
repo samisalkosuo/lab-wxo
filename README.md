@@ -128,6 +128,7 @@ Business scenarios with mock data, tools, knowledge bases, approval flows, evalu
 
 | Agent | Name in WXO | Scenario | Description |
 |---|---|---|---|
+| [citizen-qa](agents/citizen-qa/) | `cqa_citizen`, `cqa_maintainer` | `citizen-qa` | Multilingual citizen Q&A on legally valid city answers, plus an official-facing agent that maintains the knowledge base |
 | [cloud-finops](agents/cloud-finops/) | `cloud_finops` | `cloud-finops` | Investigates spend anomalies, recommends rightsizing, and governs cloud resource reclamation through human approval flows |
 | [customer-returns](agents/customer-returns/) | `customer_returns` | `customer-returns` | Conversational returns agent evaluating warranty and return policies; issues governed refunds via approval flow |
 | [field-maintenance](agents/field-maintenance/) | `field_maintenance` | `field-maintenance` | Maintenance field assistant: resolves an asset from a vague fault report in a mock Maximo, checks history, open work orders, PM, spares and readings, cites procedures and safety steps, and writes a work log only through an approval flow |
