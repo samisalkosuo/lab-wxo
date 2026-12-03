@@ -25,16 +25,19 @@ agents:
 tools:
   - path: tools/citizen_qa
     entry: citizen_qa.py
+    app_id: cqa_kb_writer
     names:
       - cqa_check_official_authority
       - cqa_list_unanswered_questions
       - cqa_validate_entry
       - cqa_create_handoff_case
+      - cqa_log_unanswered_question
     # cqa_create_handoff_case is NOT attached: only the cqa_request_handoff flow calls it.
     attached:
       - cqa_check_official_authority
       - cqa_list_unanswered_questions
       - cqa_validate_entry
+      - cqa_log_unanswered_question
   - path: tools/citizen_qa_writer
     entry: citizen_qa_writer.py
     # cqa_write_kb_entry and cqa_list_kb_entries need the key_value connection cqa_kb_writer (connections/citizen-qa/);
@@ -50,6 +53,8 @@ tools:
 knowledge_bases:
   - name: cqa_city_faq
     path: knowledge/citizen-qa
+  - name: cqa_store
+    path: knowledge/citizen-qa-store
 
 flows:
   - name: cqa_publish_entry

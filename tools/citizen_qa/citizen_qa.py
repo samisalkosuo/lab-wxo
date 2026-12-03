@@ -2,28 +2,67 @@
 
 Read-only tools for the maintainer agent:
   cqa_check_official_authority, cqa_list_unanswered_questions, cqa_validate_entry
+Tools for the citizen assistant:
+  cqa_log_unanswered_question  logs an unanswered question to cqa_store
 Write tools, NOT attached to any agent (only flows call them, after a human decision):
   cqa_create_handoff_case  mock write (cqa_request_handoff flow)
 
 Tool names are prefixed cqa_ to keep them unique across the WXO instance.
-All data is fictional and static; nothing depends on today's date except where a tool
-takes a date as input.
+All data is fictional; baseline data is in the code, extended by the cqa_store knowledge base.
 """
 
 import hashlib
 import json
-from typing import Optional
 
+from ibm_watsonx_orchestrate.agent_builder.connections import ConnectionType
 from ibm_watsonx_orchestrate.agent_builder.tools import tool
+from ibm_watsonx_orchestrate.run import connections
 
 try:
-    from .data import officials, topics, unanswered
     from . import entry as entry_mod
+    from . import kbclient, storeclient
+    from .data import officials, topics
 except ImportError:
-    from data import officials, topics, unanswered
     import entry as entry_mod
+    import kbclient
+    import storeclient
+    from data import officials, topics
+
+KB_APP_ID = "cqa_kb_writer"
+LOG_WAIT_SECONDS = 15  # maximum seconds cqa_log_unanswered_question may wait on index readiness
 
 _CHAR_CAP = 8000  # maximum characters returned in any tool output
+
+
+def _kb_credentials():
+    """(api_key, base_url, iam_url, kb_name) from the cqa_kb_writer connection, or None."""
+    try:
+        creds = connections.key_value(KB_APP_ID)
+        api_key = creds.get("api_key")
+        base_url = creds.get("url")
+        iam_url = creds.get("iam_url") or ""
+        kb_name = storeclient.store_kb_name(creds)
+    except Exception:  # the connection is missing or not configured for this environment
+        return None
+    return (api_key, base_url, iam_url, kb_name) if api_key and base_url else None
+
+
+def _open_store(wait_seconds: int = storeclient.WAIT_SECONDS, http=None, sleep=None):
+    """Open the cqa_store knowledge base, or None if connection is missing or store unreachable."""
+    creds = _kb_credentials()
+    if not creds:
+        return None
+    api_key, base_url, iam_url, kb_name = creds
+    try:
+        kw = {}
+        if http is not None:
+            kw["http"] = http
+        if sleep is not None:
+            kw["sleep"] = sleep
+        return storeclient.Store.open(api_key, base_url, iam_url, kb_name=kb_name,
+                                      wait_seconds=wait_seconds, **kw)
+    except kbclient.KbError:
+        return None
 
 
 def _error(code: str, message: str, hint: str) -> str:
@@ -61,7 +100,8 @@ def cqa_check_official_authority(official: str, topic: str) -> str:
     person = officials.find_official(official)
     if not person:
         return _error("UNKNOWN_OFFICIAL", f"No official matches '{official}'.",
-                      f"Use an official id or full name. Known ids: {', '.join(officials.official_ids())}.")
+                      f"Use an official id or full name. Known ids: "
+                      f"{', '.join(officials.official_ids())}.")
     code = (topic or "").strip().upper()
     if code not in topics.TOPICS:
         return _error("UNKNOWN_TOPIC", f"Topic '{topic}' is not a known topic code.",
@@ -87,13 +127,13 @@ def cqa_check_official_authority(official: str, topic: str) -> str:
 # ---------------------------------------------------------------------------
 # Tool 2: cqa_list_unanswered_questions
 # ---------------------------------------------------------------------------
-@tool
-def cqa_list_unanswered_questions(topic: Optional[str] = "") -> str:
+@tool(expected_credentials=[{"app_id": KB_APP_ID, "type": ConnectionType.KEY_VALUE}])
+def cqa_list_unanswered_questions(topic: str | None = "") -> str:
     """List questions citizens asked that the knowledge base could not answer.
 
     Use this when an official asks what citizens are asking that the city cannot answer yet,
-    or wants ideas for new entries. Most-asked first. The list is static demo data: a gap that
-    the citizen agent hits during a live run is not added here.
+    or wants ideas for new entries. Most-asked first. Baseline demo gaps are combined with open
+    unanswered questions logged by the citizen assistant.
 
     Args:
         topic (str): Optional topic code to filter on, for example 'PARK'. Empty means all topics.
@@ -106,13 +146,86 @@ def cqa_list_unanswered_questions(topic: Optional[str] = "") -> str:
     if code and code not in topics.TOPICS:
         return _error("UNKNOWN_TOPIC", f"Topic '{topic}' is not a known topic code.",
                       f"Use one of: {', '.join(topics.topic_codes())}, or leave empty for all.")
-    items = unanswered.list_gaps(code)[:10]
+    store = _open_store()
+    items, _ = storeclient.merged_gaps(store, topic=code, limit=10)
     return json.dumps({
         "status": "found" if items else "none",
         "topic_filter": code or "all",
         "total": len(items),
         "gaps": items,
     }, indent=2, ensure_ascii=False)
+
+
+# ---------------------------------------------------------------------------
+# Tool 2b: cqa_log_unanswered_question
+# ---------------------------------------------------------------------------
+@tool(expected_credentials=[{"app_id": KB_APP_ID, "type": ConnectionType.KEY_VALUE}])
+def cqa_log_unanswered_question(
+    language: str,
+    neutral_restatement: str,
+    topic_hint: str | None = "",
+) -> str:
+    """Log a question the knowledge base could not answer, for review by city officials.
+
+    Call this once when you determine the city knowledge base has no valid answer for the
+    citizen's question, before offering a handoff or giving your final reply.
+
+    Provide a neutral summary of the intent in Finnish or English (no personal details, no
+    names, phone numbers, email addresses or digits).
+
+    Topic codes: PARK (parking and traffic), WASTE (waste management),
+    DAYCARE (early childhood education), BUILD (building control), LEISURE (leisure and library).
+
+    The tool waits up to LOG_WAIT_SECONDS (15 s) for any ongoing index rebuild before writing,
+    returning logged: false gracefully if the store is busy, offline, or caps are reached.
+
+    Args:
+        language (str): The citizen's language (for example 'Finnish', 'English', 'sv').
+        neutral_restatement (str): Neutral summary of question intent without personal data.
+        topic_hint (str): Optional topic code ('PARK', 'WASTE', 'DAYCARE', 'BUILD', 'LEISURE').
+
+    Returns:
+        str: JSON with logged (true or false).
+    """
+    code = (topic_hint or "").strip().upper()
+    if not code or code not in topics.TOPICS:
+        return json.dumps({
+            "status": "error",
+            "logged": False,
+            "error_code": "UNKNOWN_TOPIC",
+            "message": f"Topic '{topic_hint}' is not a known topic code.",
+            "hint": f"Use one of: {', '.join(topics.topic_codes())}.",
+        }, indent=2, ensure_ascii=False)
+
+    try:
+        store = _open_store(wait_seconds=LOG_WAIT_SECONDS)
+        if store is None:
+            return json.dumps({
+                "status": "error",
+                "logged": False,
+                "error_code": "STORE_UNAVAILABLE",
+                "message": "Store is unavailable or connection is not configured.",
+            }, indent=2, ensure_ascii=False)
+        res = storeclient.record_gap(store, code, language, neutral_restatement)
+        if res.get("logged"):
+            return json.dumps({
+                "status": "ok",
+                "logged": True,
+                "gap_id": res.get("gap_id"),
+            }, indent=2, ensure_ascii=False)
+        return json.dumps({
+            "status": "error",
+            "logged": False,
+            "error_code": res.get("error_code", "ERROR"),
+            "message": res.get("message", "Could not log unanswered question."),
+        }, indent=2, ensure_ascii=False)
+    except Exception as exc:
+        return json.dumps({
+            "status": "error",
+            "logged": False,
+            "error_code": "INTERNAL_ERROR",
+            "message": str(exc),
+        }, indent=2, ensure_ascii=False)
 
 
 # ---------------------------------------------------------------------------
@@ -129,8 +242,8 @@ def cqa_validate_entry(
     question: str,
     answer: str,
     source: str,
-    replaces: Optional[str] = "",
-    paraphrases: Optional[str] = "",
+    replaces: str | None = "",
+    paraphrases: str | None = "",
 ) -> str:
     """Check a draft knowledge-base entry and show exactly how it would be stored. Writes nothing.
 
@@ -173,7 +286,10 @@ def cqa_validate_entry(
             "status": "invalid",
             "valid": False,
             "problems": result["problems"],
-            "hint": "Fix every problem (ask the official for missing facts; never invent them) and run this check again.",
+            "hint": (
+                "Fix every problem (ask the official for missing facts; never invent them) "
+                "and run this check again."
+            ),
         }, indent=2, ensure_ascii=False)
     n = result["normalized"]
     return _cap(json.dumps({
@@ -183,7 +299,10 @@ def cqa_validate_entry(
         "reference": entry_mod.version_ref(n["entry_id"], n["version"]),
         "file_name": entry_mod.filename(n["entry_id"], n["version"]),
         "document_text": entry_mod.render(n),
-        "note": "Nothing has been written. Duplicates and the live latest version were not checked here.",
+        "note": (
+            "Nothing has been written. Duplicates and the live latest version were "
+            "not checked here."
+        ),
     }, indent=2, ensure_ascii=False))
 
 
@@ -194,8 +313,8 @@ def cqa_validate_entry(
 def cqa_create_handoff_case(
     language: str,
     question_summary: str,
-    topic_hint: Optional[str] = "",
-    contact: Optional[str] = "",
+    topic_hint: str | None = "",
+    contact: str | None = "",
 ) -> str:
     """Create a case for a human customer-service agent. Mock: nothing is actually sent.
 
@@ -208,7 +327,7 @@ def cqa_create_handoff_case(
 
     Args:
         language (str): The citizen's language, for example 'English' or 'sv'.
-        question_summary (str): One or two sentences describing what the citizen needs. Must not be empty.
+        question_summary (str): Summary of what citizen needs. Must not be empty.
         topic_hint (str): Optional topic code such as 'PARK', if known.
         contact (str): Optional contact detail the citizen chose to give. Not validated or stored.
 
@@ -224,7 +343,7 @@ def cqa_create_handoff_case(
         return _error("UNKNOWN_TOPIC", f"Topic '{topic_hint}' is not a known topic code.",
                       f"Use one of: {', '.join(topics.topic_codes())}, or leave it empty.")
     lang = (language or "").strip() or "unknown"
-    digest = hashlib.sha1(f"{lang}|{summary}|{code}".encode("utf-8")).hexdigest()
+    digest = hashlib.sha1(f"{lang}|{summary}|{code}".encode()).hexdigest()
     case_id = f"HC-{int(digest[:6], 16) % 900000 + 100000}"
     return json.dumps({
         "status": "success",

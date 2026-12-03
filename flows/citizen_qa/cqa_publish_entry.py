@@ -41,6 +41,13 @@ class EntryArgs(BaseModel):
     source: str = Field(description="Legal or official source reference.")
     replaces: str = Field(default="", description="For version 2 or higher: the previous version, for example 'QA-PARK-001 v1'.")
     paraphrases: str = Field(default="", description="Other ways to ask the same question, in Finnish, separated by semicolons.")
+    gap_id: str = Field(
+        default="",
+        description=(
+            "Optional id of the unanswered-question gap this entry answers (U-nnn or L-XXXXXX, "
+            "as listed by cqa_list_unanswered_questions). It is closed when the entry is stored."
+        ),
+    )
 
 
 class FlowPrivate(BaseModel):
@@ -51,6 +58,10 @@ class FlowPrivate(BaseModel):
     stored: str = Field(default="no", description="'yes' only when the write tool reported stored: true.")
     write_result: str = Field(default="", description="Raw output of cqa_write_kb_entry.")
     message: str = Field(default="", description="Final message for the agent.")
+    id_preview: str = Field(
+        default="",
+        description="Entry id for the form; 'Resolves: <gap id>' only when a gap id was given.",
+    )
     question_preview: str = Field(default="", description="Brace-escaped question for the form.")
     answer_preview: str = Field(default="", description="Brace-escaped answer for the form.")
     source_preview: str = Field(default="", description="Brace-escaped source for the form.")
@@ -76,7 +87,9 @@ class PublishResult(BaseModel):
         "shows the full entry to a human approver, and only after Approve writes it as a NEW version "
         "document. Reject writes nothing. Always use this flow instead of writing to the knowledge "
         "base directly. Required inputs: entry_id, version, topic, owner_id, status, effective_date, "
-        "question, answer, source. Optional: replaces (required for version 2 or higher), paraphrases."
+        "question, answer, source. Optional: replaces (required for version 2 or higher), "
+        "paraphrases, gap_id (the U-nnn or L-XXXXXX id of the unanswered question this entry "
+        "answers; it is closed when the entry is stored)."
     ),
     input_schema=EntryArgs,
     output_schema=PublishResult,
@@ -91,6 +104,10 @@ def build_cqa_publish_entry_flow(aflow: Flow = None) -> Flow:
         name="init_preview",
         display_name="Prepare Form Preview",
         script="""
+flow.private.id_preview = str(flow.input.entry_id)
+if str(flow.input.gap_id or '').strip():
+    flow.private.id_preview = (str(flow.input.entry_id) + '   Resolves: '
+                               + str(flow.input.gap_id).strip().replace('{', '(').replace('}', ')'))
 flow.private.question_preview = str(flow.input.question or '').replace('{', '(').replace('}', ')')
 flow.private.answer_preview = str(flow.input.answer or '').replace('{', '(').replace('}', ')')
 flow.private.source_preview = str(flow.input.source or '').replace('{', '(').replace('}', ')')
@@ -114,7 +131,9 @@ flow.private.paraphrase_preview = str(flow.input.paraphrases or '-').replace('{'
         cancel_button_label=None,
     )
     form.message_output_field(name="owner_display", label="Responsible official", message="{flow.input.owner_id}")
-    form.message_output_field(name="id_display", label="Entry id", message="{flow.input.entry_id}")
+    form.message_output_field(
+        name="id_display", label="Entry id", message="{flow.private.id_preview}"
+    )
     form.message_output_field(name="version_display", label="Version", message="{flow.input.version}")
     form.message_output_field(name="replaces_display", label="Replaces", message="{flow.input.replaces}")
     form.message_output_field(name="status_display", label="Status (voimassa = in force, kumottu = revoked)", message="{flow.input.status}")
@@ -137,7 +156,7 @@ flow.private.paraphrase_preview = str(flow.input.paraphrases or '-').replace('{'
     # ── Write tool (approved path only) ────────────────────────────────────
     write_node = aflow.tool("cqa_write_kb_entry", input_schema=EntryArgs)
     for field in ("entry_id", "version", "topic", "owner_id", "status", "effective_date",
-                  "question", "answer", "source", "replaces", "paraphrases"):
+                  "question", "answer", "source", "replaces", "paraphrases", "gap_id"):
         write_node.map_input(input_variable=field, expression=f"flow.input.{field}")
 
     write_result = aflow.script(
@@ -168,12 +187,27 @@ if not raw:
         pass
 
 flow.private.write_result = raw
-if ("stored" in raw and "false" not in raw.lower() and "rejected" not in raw.lower() and "error" not in raw.lower()):
+# The gap fields come last in the tool result. A gap that could not be closed (gap_resolved false,
+# gap_error_code) must not make a stored entry look like a failed write, so only the part before
+# them decides whether the entry was stored.
+cut = raw.find("gap_id")
+head = raw if cut < 0 else raw[:cut]
+gap_text = ""
+if cut >= 0:
+    if '"gap_resolved":true' in raw.lower().replace(' ', '').replace("'", '"'):
+        gap_text = " The unanswered-question gap " + str(flow.input.gap_id).strip() + " is closed."
+    else:
+        gap_text = (" The entry is stored, but the unanswered-question gap "
+                    + str(flow.input.gap_id).strip()
+                    + " could not be marked as resolved and may still be listed as open.")
+low = head.lower()
+if "stored" in head and "false" not in low and "rejected" not in low and "error" not in low:
     flow.private.stored = "yes"
     flow.private.message = (
         "APPROVED AND STORED. " + str(flow.input.entry_id) + " version " + str(flow.input.version)
         + " is now in the knowledge base as a new document. Old versions are kept as an audit trail. "
-        + "The search index can take a short while before citizens get the new answer. Details: " + raw
+        + "The search index can take a short while before citizens get the new answer." + gap_text
+        + " Details: " + raw
     )
 elif raw:
     flow.private.stored = "no"

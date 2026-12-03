@@ -1,0 +1,199 @@
+"""Client for the cqa_store knowledge base: append one record as one new file, list the records.
+
+Standard library only. Uses the per-package copy of kbclient.py (same convention as
+tools/citizen_qa_writer: each tool package carries its own copy, the tests check they match).
+`http` is any callable (method, url, headers, body) -> (status, text), so tests need no network.
+Nothing here prints or returns the API key or the token.
+
+Failure policy: a function that WRITES returns a result dict and never raises, so a store
+failure cannot break a conversation; `Store.load()` raises KbError, and `merged_gaps` /
+`merged_officials` catch it and fall back to the baseline in the code.
+"""
+
+import re
+import time
+from datetime import timedelta
+
+try:
+    from . import kbclient, storecodec
+    from .data import topics
+except ImportError:
+    import kbclient
+    import storecodec
+    from data import topics
+
+STORE_KB_NAME = "cqa_store"
+_KB_NAME_RE = re.compile(r"[A-Za-z0-9_]{1,64}")
+
+
+def store_kb_name(connection: dict | None = None) -> str:
+    """The store KB name: the optional `store_kb` value of the connection, else cqa_store.
+
+    An override that is not 1 to 64 letters, digits or underscores is ignored, so a typo cannot
+    point the tools at an unexpected name.
+    """
+    value = ((connection or {}).get("store_kb") or "").strip()
+    return value if _KB_NAME_RE.fullmatch(value) else STORE_KB_NAME
+
+
+# Live check: a new file is listed after about 2 s and the index is ready again after 4 to 7 s.
+WAIT_SECONDS = 30
+
+
+class Store:
+    def __init__(self, client: "kbclient.KbClient", kb_id: str, sleep=time.sleep,
+                 wait_seconds: int = WAIT_SECONDS):
+        self.client = client
+        self.kb_id = kb_id
+        self.sleep = sleep
+        self.wait_seconds = wait_seconds
+
+    @classmethod
+    def open(cls, api_key: str, base_url: str, iam_url: str = "", kb_name: str = STORE_KB_NAME,
+             http=None, sleep=time.sleep, wait_seconds: int = WAIT_SECONDS) -> "Store":
+        """Token, client and KB id. Raises KbError (AUTH_FAILED, NETWORK, KB_NOT_FOUND, ...)."""
+        kw = {} if http is None else {"http": http}
+        token = kbclient.get_token(api_key, iam_url, **kw)
+        client = kbclient.KbClient(base_url, token, **kw)
+        return cls(client, client.find_kb_id(kb_name), sleep, wait_seconds)
+
+    def names(self) -> list[str]:
+        return self.client.file_names(self.kb_id)
+
+    def load(self) -> dict:
+        """All recognised records, decoded. Raises KbError."""
+        return storecodec.decode_all(self.names())
+
+    def _wait(self) -> None:
+        self.client.wait_ready(self.kb_id, seconds=self.wait_seconds, step=2, sleep=self.sleep)
+
+    def add(self, file_name: str, record_type: str, existing: list[str] | None = None) -> str:
+        """Write one new file. Returns 'written' or 'exists' (nothing written). Raises KbError.
+
+        The live check showed that a second write while the index is still rebuilding fails with
+        HTTP 500. So the index is awaited before the write, and one failed write is retried once
+        after waiting again. The write itself does not wait for the rebuild that it starts.
+        """
+        current = self.names() if existing is None else existing
+        if file_name in current:
+            return "exists"
+        text = storecodec.body_text(record_type)
+        self._wait()
+        try:
+            self.client.put_new_file(self.kb_id, file_name, text)
+        except kbclient.KbError as exc:
+            if exc.code != "WRITE_FAILED":
+                raise
+            self._wait()
+            self.client.put_new_file(self.kb_id, file_name, text)
+        return "written"
+
+
+def _failed(exc: "kbclient.KbError") -> dict:
+    return {"logged": False, "error_code": exc.code, "message": exc.message}
+
+
+# ---------------------------------------------------------------------------
+# Writes. Each returns a result dict, never raises.
+# ---------------------------------------------------------------------------
+def record_gap(store: Store, topic: str, language: str, restatement: str,
+               when=None, ascii_fold: bool | None = None) -> dict:
+    """Log one unanswered question. Groups it with an open live gap of the same topic and language.
+
+    Result: logged (bool), gap_id (L-xxxxxx), times_asked (events of that gap after this one),
+    new_gap (bool); or logged False with a reason (UNKNOWN_TOPIC, NO_WORDS, CAP_REACHED, or a
+    KbError code). Words with digits or '@' are dropped before anything is written.
+    """
+    code = (topic or "").strip().upper()
+    if code not in topics.TOPICS:
+        return {"logged": False, "error_code": "UNKNOWN_TOPIC",
+                "message": f"Topic '{topic}' is not a known topic code."}
+    tokens = storecodec.sanitize_tokens(restatement, ascii_fold)
+    if not tokens:
+        return {"logged": False, "error_code": "NO_WORDS",
+                "message": "Nothing storable was left after removing digits and addresses."}
+    when = when or storecodec.now_utc()
+    try:
+        names = store.names()
+        decoded = storecodec.decode_all(names)
+        if storecodec.total_events(decoded) >= storecodec.MAX_EVENTS_TOTAL:
+            return {"logged": False, "error_code": "CAP_REACHED",
+                    "message": "The store holds the maximum number of events."}
+        key = storecodec.match_key(tokens, code, language, decoded)
+        new_gap = key is None
+        if new_gap:
+            key = storecodec.new_key(code, language, tokens, decoded)
+        elif storecodec.events_for_key(decoded, key) >= storecodec.MAX_EVENTS_PER_KEY:
+            return {"logged": False, "error_code": "CAP_REACHED", "gap_id": "L-" + key.upper(),
+                    "message": "This gap already holds the maximum number of events."}
+        stamp_when = when
+        for _ in range(10):  # a name that exists is a new file name one second later
+            name = storecodec.encode_gap(code, language, tokens, key, stamp_when)
+            if name not in names:
+                break
+            stamp_when = stamp_when + timedelta(seconds=1)
+        else:
+            return {"logged": False, "error_code": "NAME_TAKEN",
+                    "message": "Could not find a free file name."}
+        store.add(name, "GAP", names)
+    except kbclient.KbError as exc:
+        return _failed(exc)
+    except ValueError as exc:
+        return {"logged": False, "error_code": "INVALID", "message": str(exc)}
+    asked = storecodec.events_for_key(decoded, key) + 1
+    return {"logged": True, "gap_id": "L-" + key.upper(), "times_asked": asked,
+            "new_gap": new_gap, "file_name": name}
+
+
+def record_resolved(store: Store, gap_id: str, entry_id: str, version: int) -> dict:
+    """Write the RES event that closes a gap (a live L-xxxxxx id or a baseline id such as U-002)."""
+    try:
+        name = storecodec.encode_res(gap_id, entry_id, version)
+        result = store.add(name, "RES")
+    except kbclient.KbError as exc:
+        return {"resolved": False, "error_code": exc.code, "message": exc.message}
+    except ValueError as exc:
+        return {"resolved": False, "error_code": "INVALID", "message": str(exc)}
+    return {"resolved": True, "gap_id": gap_id, "file_name": name,
+            "already_recorded": result == "exists"}
+
+
+def record_handoff(store: Store, case_id: str, language: str, topic: str = "", when=None) -> dict:
+    """Record a handoff case. Idempotent: a case id already in the store is not written again."""
+    try:
+        names = store.names()
+        known = {c["case_id"] for c in storecodec.decode_all(names)["hc"]}
+        if case_id in known:
+            return {"recorded": True, "case_id": case_id, "already_recorded": True}
+        name = storecodec.encode_hc(case_id, language, topic, when or storecodec.now_utc())
+        store.add(name, "HC", names)
+    except kbclient.KbError as exc:
+        return {"recorded": False, "error_code": exc.code, "message": exc.message}
+    except ValueError as exc:
+        return {"recorded": False, "error_code": "INVALID", "message": str(exc)}
+    return {"recorded": True, "case_id": case_id, "already_recorded": False, "file_name": name}
+
+
+# ---------------------------------------------------------------------------
+# Reads merged with the baseline. Store down means baseline only.
+# ---------------------------------------------------------------------------
+def _decoded_or_empty(store: Store | None) -> tuple[dict, bool]:
+    empty = storecodec.decode_all([])
+    if store is None:
+        return empty, False
+    try:
+        return store.load(), True
+    except kbclient.KbError:
+        return empty, False
+
+
+def merged_gaps(store: Store | None, topic: str = "", limit: int = 10) -> tuple[list[dict], bool]:
+    """(rows, store_ok). With the store down or None the rows are the baseline alone."""
+    decoded, ok = _decoded_or_empty(store)
+    return storecodec.merge_gaps(decoded, topic, limit), ok
+
+
+def merged_officials(store: Store | None) -> tuple[list[dict], bool]:
+    """(rows, store_ok). With the store down or None the rows are the baseline alone."""
+    decoded, ok = _decoded_or_empty(store)
+    return storecodec.merge_officials(decoded), ok

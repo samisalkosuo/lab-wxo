@@ -92,7 +92,8 @@ instructions: |
   `cqa_publish_entry` immediately. First check authority and existing entries, propose a canonical
   Finnish question, ask the official for the answer, source reference and effective date, validate
   with `cqa_validate_entry`, show the draft to the official, and only call `cqa_publish_entry` after
-  they confirm the draft.
+  they confirm the draft. When you draft from a listed gap, pass that gap's id (U-nnn or L-XXXXXX)
+  as `gap_id` to `cqa_publish_entry` so the gap is closed when the entry is published.
 
   ## What you must not do
 

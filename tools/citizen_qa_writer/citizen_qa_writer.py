@@ -19,13 +19,22 @@ try:
     from .data import officials, topics
     from . import entry as entry_mod
     from . import kbclient
+    from . import storeclient
 except ImportError:
     from data import officials, topics
     import entry as entry_mod
     import kbclient
+    import storeclient
 
 KB_NAME = "cqa_city_faq"
-KB_APP_ID = "cqa_kb_writer"  # key_value connection: api_key, url, optional iam_url
+KB_APP_ID = "cqa_kb_writer"  # key_value connection: api_key, url, optional iam_url and store_kb
+# Closing a gap writes one file to cqa_store, a different knowledge base from cqa_city_faq, so the
+# wait for the entry's own rebuild does not cover it. Store.add waits at most this many seconds for
+# the cqa_store index before the write and, after one failed write, once more (2 x 15 s at most).
+# It never waits for the rebuild that the RES write starts. Together with the entry write's own
+# 30 s the tool blocks for about 60 s in the worst case and about 5 s in the normal case.
+RES_WAIT_SECONDS = 15
+_GAP_ID_RE = re.compile(r"U-\d{3}|L-[0-9A-F]{6}")
 
 _CHAR_CAP = 8000  # maximum characters returned in any tool output
 
@@ -95,9 +104,58 @@ def _versions_in_kb(file_names: list, entry_id: str) -> list:
     return sorted(found)
 
 
+def _store_kb_name() -> str:
+    """Store KB name: the optional `store_kb` value of the connection, else cqa_store."""
+    try:
+        return storeclient.store_kb_name(connections.key_value(KB_APP_ID))
+    except Exception:  # the connection cannot be read again; use the default name
+        return storeclient.STORE_KB_NAME
+
+
+def _resolve_gap(gap_id: str, entry: dict, api_key: str, base_url: str, iam_url: str,
+                 store_kb: str, http=None, sleep=None) -> dict:
+    """Close an unanswered-question gap in the store after the entry was written. Never raises.
+
+    Returns the extra result fields: gap_id, gap_resolved and gap_note (and gap_error_code when
+    the RES event could not be written). A failure here never undoes the published entry.
+    """
+    gap = (gap_id or "").strip().upper()
+    if not _GAP_ID_RE.fullmatch(gap):
+        return {"gap_id": gap_id.strip()[:40], "gap_resolved": False,
+                "gap_error_code": "INVALID_GAP_ID",
+                "gap_note": ("The entry is stored, but the gap id is not valid (expected U-nnn or "
+                             "L-XXXXXX), so no gap was closed.")}
+    kw = {}
+    if http is not None:
+        kw["http"] = http
+    if sleep is not None:
+        kw["sleep"] = sleep
+    try:
+        store = storeclient.Store.open(api_key, base_url, iam_url, kb_name=store_kb,
+                                       wait_seconds=RES_WAIT_SECONDS, **kw)
+        res = storeclient.record_resolved(store, gap, entry["entry_id"], entry["version"])
+    except kbclient.KbError as exc:
+        res = {"resolved": False, "error_code": exc.code}
+    except Exception:  # bookkeeping must never turn a published entry into an error
+        res = {"resolved": False, "error_code": "UNEXPECTED"}
+    if res.get("resolved"):
+        again = " (it was already closed)" if res.get("already_recorded") else ""
+        return {"gap_id": gap, "gap_resolved": True,
+                "gap_note": f"Gap {gap} is closed and no longer listed as open{again}."}
+    return {"gap_id": gap, "gap_resolved": False,
+            "gap_error_code": res.get("error_code", "UNKNOWN"),
+            "gap_note": (f"The entry is stored, but gap {gap} could not be marked as resolved, "
+                         "so it may still be listed as open.")}
+
+
 def write_entry(fields: dict, api_key: str, base_url: str, iam_url: str = "",
-                http=None, sleep=None, wait_seconds: int = 30) -> dict:
-    """Validate, check the version chain against the live KB, write a NEW file. Returns a result dict."""
+                http=None, sleep=None, wait_seconds: int = 30,
+                gap_id: str = "", store_kb: str = storeclient.STORE_KB_NAME) -> dict:
+    """Validate, check the version chain, write a NEW file in the live KB. Returns a result dict.
+
+    With a gap_id (U-nnn or L-XXXXXX) the gap is closed in cqa_store after the entry is stored; see
+    _resolve_gap. Without one the result is exactly what it was before.
+    """
     kw = {} if http is None else {"http": http}
     result = entry_mod.validate(fields)
     if result["problems"]:
@@ -121,13 +179,16 @@ def write_entry(fields: dict, api_key: str, base_url: str, iam_url: str = "",
         index = client.wait_ready(kb_id, seconds=wait_seconds, **({} if sleep is None else {"sleep": sleep}))
     except kbclient.KbError as exc:
         return {"status": "error", "stored": False, "error_code": exc.code, "message": exc.message}
-    return {"status": "stored", "stored": True, "file_name": file_name,
-            "reference": entry_mod.version_ref(n["entry_id"], n["version"]),
-            "entry_status": n["status"], "effective_date": n["effective_date"],
-            "index_status": index,
-            "note": ("The document is stored." if index == "ready" else
-                     f"The document is stored; the search index is still '{index}' and may take a short while "
-                     "before citizens see the new answer.")}
+    out = {"status": "stored", "stored": True, "file_name": file_name,
+           "reference": entry_mod.version_ref(n["entry_id"], n["version"]),
+           "entry_status": n["status"], "effective_date": n["effective_date"],
+           "index_status": index,
+           "note": ("The document is stored." if index == "ready" else
+                    f"The document is stored; the search index is still '{index}' and may take "
+                    "a short while before citizens see the new answer.")}
+    if (gap_id or "").strip():  # the gap fields come last: the flow reads the part before gap_id
+        out.update(_resolve_gap(gap_id, n, api_key, base_url, iam_url, store_kb, http, sleep))
+    return out
 
 
 # ---------------------------------------------------------------------------
@@ -146,6 +207,7 @@ def cqa_write_kb_entry(
     source: str,
     replaces: Optional[str] = "",
     paraphrases: Optional[str] = "",
+    gap_id: Optional[str] = "",
 ) -> str:
     """Write one version of a knowledge-base entry to the live cqa_city_faq knowledge base.
 
@@ -166,10 +228,13 @@ def cqa_write_kb_entry(
         source (str): Legal or official source reference.
         replaces (str): For version 2 or higher, the previous version, for example 'QA-PARK-001 v1'.
         paraphrases (str): Other ways to ask the same question, separated by semicolons.
+        gap_id (str): Optional id of the unanswered-question gap this entry answers, U-nnn or
+            L-XXXXXX. After the entry is stored the gap is closed. Empty means no gap.
 
     Returns:
         str: JSON with status 'stored', 'rejected' or 'error', stored (bool), the file name and
-             reference when stored, and the index status.
+             reference when stored, and the index status. When gap_id was given and the entry is
+             stored: gap_id, gap_resolved (bool) and gap_note.
     """
     fields = {
         "entry_id": entry_id, "version": version, "topic": topic, "owner_id": owner_id,
@@ -180,6 +245,9 @@ def cqa_write_kb_entry(
     if not creds:
         return _error("CONNECTION_MISSING", f"Connection '{KB_APP_ID}' is missing or has no api_key and url.",
                       "The demo owner must configure the connection (see the scenario README).")
+    if (gap_id or "").strip():
+        return json.dumps(write_entry(fields, *creds, gap_id=gap_id, store_kb=_store_kb_name()),
+                          indent=2, ensure_ascii=False)
     return json.dumps(write_entry(fields, *creds), indent=2, ensure_ascii=False)
 
 
