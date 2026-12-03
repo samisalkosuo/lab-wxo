@@ -1,0 +1,6 @@
+# Dependencies for the custom apps under apps/. The repo root requirements.txt only holds the ADK.
+# Pinned versions were checked with OSV (no known vulnerabilities) on 2026-12-02.
+fastapi==0.165.0
+uvicorn==0.55.0
+# Test-only: FastAPI's TestClient needs httpx. The server itself does not use it.
+httpx==0.28.1

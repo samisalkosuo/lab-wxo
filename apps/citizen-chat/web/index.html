@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://1.www.s81c.com https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://1.www.s81c.com https://cdn.jsdelivr.net; font-src 'self' https://1.www.s81c.com https://cdn.jsdelivr.net data:; connect-src 'self' http://127.0.0.1:* http://localhost:*; img-src 'self' data:;">
+  <title>Citizen Services Assistant</title>
+
+  <!-- IBM Plex Sans font from IBM CDN -->
+  <link rel="stylesheet" href="https://1.www.s81c.com/common/carbon/plex/sans.css">
+
+  <!-- Carbon Design System styles from CDN -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@carbon/styles@1.65.0/css/styles.min.css">
+
+  <!-- Application styles -->
+  <link rel="stylesheet" href="/styles.css">
+
+  <!-- Carbon Web Components (v2.24.0) -->
+  <script type="module" src="https://1.www.s81c.com/common/carbon/web-components/version/v2.24.0/button.min.js"></script>
+  <script type="module" src="https://1.www.s81c.com/common/carbon/web-components/version/v2.24.0/textarea.min.js"></script>
+  <script type="module" src="https://1.www.s81c.com/common/carbon/web-components/version/v2.24.0/notification.min.js"></script>
+  <script type="module" src="https://1.www.s81c.com/common/carbon/web-components/version/v2.24.0/inline-loading.min.js"></script>
+  <script type="module" src="https://1.www.s81c.com/common/carbon/web-components/version/v2.24.0/ui-shell.min.js"></script>
+  <script type="module" src="https://1.www.s81c.com/common/carbon/web-components/version/v2.24.0/tag.min.js"></script>
+</head>
+<body class="cds--white" data-carbon-theme="white">
+  <!-- Skip to main content link for screen readers -->
+  <a href="#main-content" class="skip-to-content">Skip to main content</a>
+
+  <!-- Header -->
+  <header class="chat-header" role="banner">
+    <div class="header-inner">
+      <div class="header-brand">
+        <span class="header-prefix">City Services</span>
+        <span class="header-title">Citizen Assistant</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Chat Container -->
+  <main id="main-content" class="chat-main" role="main">
+    <!-- Conversation history (this browser tab only, never stored on the server) -->
+    <nav class="sidebar" aria-label="Conversations">
+      <div class="sidebar__actions">
+        <button id="btn-new-chat" type="button" class="cds--btn cds--btn--primary cds--btn--md sidebar__new">
+          New conversation
+        </button>
+      </div>
+      <h2 class="sidebar__heading" id="history-heading">History</h2>
+      <ul id="conversation-list" class="conversation-list" aria-labelledby="history-heading"></ul>
+      <p class="sidebar__note">History is kept in this browser tab only.</p>
+    </nav>
+
+    <div class="chat-layout">
+      <!-- Status & Notification Area -->
+      <div id="alert-container" class="alert-container" role="region" aria-live="assertive" aria-label="Alerts and notifications"></div>
+
+      <!-- Messages Log -->
+      <section class="messages-panel" aria-label="Conversation history">
+        <div id="messages-container" class="messages-container" role="log" aria-live="polite" aria-relevant="additions text"></div>
+
+        <!-- Typing / Loading Indicator -->
+        <div id="typing-indicator" class="typing-container" hidden aria-hidden="true">
+          <div class="typing-bubble">
+            <cds-inline-loading status="active" description="Thinking..."></cds-inline-loading>
+          </div>
+        </div>
+      </section>
+
+      <!-- Input Area -->
+      <section class="input-panel" aria-label="Message composition">
+        <form id="chat-form" class="chat-form">
+          <div class="form-group">
+            <label for="chat-input" class="cds--label input-label">Your message</label>
+            <div class="input-wrapper">
+              <textarea
+                id="chat-input"
+                class="cds--text-area chat-textarea"
+                rows="3"
+                placeholder="Type your question here... (Press Enter to send, Shift+Enter for newline)"
+                aria-describedby="char-count input-help"
+                required
+              ></textarea>
+            </div>
+          </div>
+
+          <div class="form-footer">
+            <div class="form-hints">
+              <span id="char-count" class="char-count" aria-live="polite">0 / 1000</span>
+              <span id="input-help" class="input-help-text">Press Enter to send</span>
+            </div>
+            <div class="form-actions">
+              <cds-button id="btn-send" kind="primary" size="md" type="submit" disabled aria-label="Send message">
+                Send
+              </cds-button>
+            </div>
+          </div>
+        </form>
+      </section>
+    </div>
+  </main>
+
+  <!-- Live Announcer for Assistive Technologies -->
+  <div id="a11y-announcer" class="cds--visually-hidden" aria-live="polite" aria-atomic="true"></div>
+
+  <!-- Application Script -->
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

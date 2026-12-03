@@ -1,0 +1,578 @@
+/**
+ * Citizen QA Chat Application
+ * Carbon Web Components + Plain JavaScript (No build step)
+ *
+ * Conversations live in this browser tab only (sessionStorage). Nothing is stored on the
+ * server: its session -> thread map is in memory and is lost when the server stops.
+ */
+
+(() => {
+  'use strict';
+
+  // Configuration and constants
+  const STATE_STORAGE_KEY = 'citizen_chat_state_v1';
+  const WELCOME_TEXT =
+    'Hello! I am the City Services assistant. You can ask me questions about city services, ' +
+    'policies, permits, and regulations. How can I help you today?';
+  const NEW_TITLE = 'New conversation';
+  const TITLE_MAX_CHARS = 40;
+
+  let maxMessageChars = 1000;
+  let isStreaming = false;
+  let rateLimitTimer = null;
+
+  /** State: { activeId, conversations: [{ id, title, createdAt, messages: [{role, text, time}] }] } */
+  let state = { activeId: null, conversations: [] };
+
+  // DOM Elements
+  const messagesContainer = document.getElementById('messages-container');
+  const chatForm = document.getElementById('chat-form');
+  const chatInput = document.getElementById('chat-input');
+  const btnSend = document.getElementById('btn-send');
+  const btnNewChat = document.getElementById('btn-new-chat');
+  const conversationList = document.getElementById('conversation-list');
+  const charCount = document.getElementById('char-count');
+  const alertContainer = document.getElementById('alert-container');
+  const typingIndicator = document.getElementById('typing-indicator');
+  const a11yAnnouncer = document.getElementById('a11y-announcer');
+
+  /**
+   * Screen reader announcer helper.
+   */
+  function announce(message) {
+    if (a11yAnnouncer) {
+      a11yAnnouncer.textContent = message;
+    }
+  }
+
+  /**
+   * Format current time (HH:MM).
+   */
+  function formatTime(timestamp) {
+    return new Date(timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  }
+
+  /**
+   * Opaque id; also used as the server-side session id.
+   */
+  function newId() {
+    if (typeof crypto !== 'undefined' && crypto.randomUUID) {
+      return crypto.randomUUID();
+    }
+    return 'sess_' + Math.random().toString(36).substring(2, 15) + Date.now().toString(36);
+  }
+
+  // ---------------------------------------------------------------------------
+  // State (sessionStorage only)
+  // ---------------------------------------------------------------------------
+
+  function saveState() {
+    try {
+      sessionStorage.setItem(STATE_STORAGE_KEY, JSON.stringify(state));
+    } catch {
+      // Storage full or blocked: keep working in memory.
+    }
+  }
+
+  function loadState() {
+    try {
+      const raw = sessionStorage.getItem(STATE_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && Array.isArray(parsed.conversations) && parsed.conversations.length > 0) {
+          state = parsed;
+        }
+      }
+    } catch {
+      // Ignore corrupt state and start fresh.
+    }
+    if (!state.conversations.some((c) => c.id === state.activeId)) {
+      state.activeId = state.conversations.length ? state.conversations[0].id : null;
+    }
+    if (!state.activeId) {
+      createConversation();
+    }
+  }
+
+  function createConversation() {
+    const conversation = { id: newId(), title: NEW_TITLE, createdAt: Date.now(), messages: [] };
+    state.conversations.unshift(conversation);
+    state.activeId = conversation.id;
+    saveState();
+    return conversation;
+  }
+
+  function activeConversation() {
+    return state.conversations.find((c) => c.id === state.activeId);
+  }
+
+  function titleFrom(text) {
+    const single = text.replace(/\s+/g, ' ').trim();
+    return single.length > TITLE_MAX_CHARS ? single.slice(0, TITLE_MAX_CHARS - 1) + '…' : single;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Theme
+  // ---------------------------------------------------------------------------
+
+  /**
+   * Set and synchronize theme (light/dark) following prefers-color-scheme.
+   */
+  function setupTheme() {
+    const prefersDark = window.matchMedia('(prefers-color-scheme: dark)');
+    function applyTheme(isDark) {
+      if (isDark) {
+        document.body.classList.remove('cds--white');
+        document.body.classList.add('cds--g100');
+        document.body.setAttribute('data-carbon-theme', 'g100');
+        document.documentElement.setAttribute('data-carbon-theme', 'g100');
+      } else {
+        document.body.classList.remove('cds--g100');
+        document.body.classList.add('cds--white');
+        document.body.setAttribute('data-carbon-theme', 'white');
+        document.documentElement.setAttribute('data-carbon-theme', 'white');
+      }
+    }
+
+    applyTheme(prefersDark.matches);
+    prefersDark.addEventListener('change', (e) => applyTheme(e.matches));
+  }
+
+  /**
+   * Fetch public configuration from /api/config (e.g. max_message_chars).
+   */
+  async function loadConfig() {
+    try {
+      const resp = await fetch('/api/config');
+      if (resp.ok) {
+        const data = await resp.json();
+        if (typeof data.max_message_chars === 'number' && data.max_message_chars > 0) {
+          maxMessageChars = data.max_message_chars;
+        }
+      }
+    } catch {
+      maxMessageChars = 1000;
+    }
+    updateCharCount();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Input state
+  // ---------------------------------------------------------------------------
+
+  function updateCharCount() {
+    const length = chatInput.value.length;
+    charCount.textContent = `${length} / ${maxMessageChars}`;
+
+    if (length > maxMessageChars) {
+      charCount.classList.add('char-count--error');
+      chatInput.setAttribute('aria-invalid', 'true');
+      setSendEnabled(false);
+    } else {
+      charCount.classList.remove('char-count--error');
+      chatInput.setAttribute('aria-invalid', 'false');
+      const hasContent = chatInput.value.trim().length > 0;
+      setSendEnabled(hasContent && !isStreaming && rateLimitTimer === null);
+    }
+  }
+
+  function setSendEnabled(enabled) {
+    if (btnSend) {
+      if (enabled) {
+        btnSend.removeAttribute('disabled');
+      } else {
+        btnSend.setAttribute('disabled', '');
+      }
+    }
+  }
+
+  function setTyping(visible) {
+    if (visible) {
+      typingIndicator.removeAttribute('hidden');
+      typingIndicator.setAttribute('aria-hidden', 'false');
+    } else {
+      typingIndicator.setAttribute('hidden', '');
+      typingIndicator.setAttribute('aria-hidden', 'true');
+    }
+  }
+
+  /**
+   * While a reply is streaming, switching or creating conversations is blocked.
+   */
+  function setNavigationBusy(busy) {
+    btnNewChat.disabled = busy;
+    conversationList.querySelectorAll('button').forEach((b) => {
+      b.disabled = busy;
+    });
+  }
+
+  // ---------------------------------------------------------------------------
+  // Alerts
+  // ---------------------------------------------------------------------------
+
+  function showAlert(title, subtitle, kind = 'error') {
+    clearAlert();
+
+    const alertEl = document.createElement('div');
+    alertEl.className = `alert-box alert-box--${kind}`;
+    alertEl.setAttribute('role', 'alert');
+
+    const contentEl = document.createElement('div');
+    contentEl.className = 'alert-box__content';
+
+    const titleEl = document.createElement('div');
+    titleEl.className = 'alert-box__title';
+    titleEl.textContent = title;
+    contentEl.appendChild(titleEl);
+
+    if (subtitle) {
+      const subtitleEl = document.createElement('div');
+      subtitleEl.className = 'alert-box__subtitle';
+      subtitleEl.textContent = subtitle;
+      contentEl.appendChild(subtitleEl);
+    }
+
+    alertEl.appendChild(contentEl);
+    alertContainer.appendChild(alertEl);
+    announce(`${title}: ${subtitle || ''}`);
+  }
+
+  function clearAlert() {
+    alertContainer.replaceChildren();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Rendering (safe DOM construction only; text is always set with textContent)
+  // ---------------------------------------------------------------------------
+
+  function scrollToBottom() {
+    messagesContainer.scrollTop = messagesContainer.scrollHeight;
+  }
+
+  function buildMessage(role, text, timestamp) {
+    const article = document.createElement('article');
+    article.className = `message message--${role}`;
+    article.setAttribute('aria-label', `${role === 'user' ? 'You' : 'Assistant'} message`);
+
+    const meta = document.createElement('div');
+    meta.className = 'message__meta';
+
+    const author = document.createElement('span');
+    author.className = 'message__author';
+    author.textContent = role === 'user' ? 'You' : 'Assistant';
+
+    const time = document.createElement('span');
+    time.className = 'message__time';
+    time.textContent = formatTime(timestamp);
+
+    meta.appendChild(author);
+    meta.appendChild(time);
+
+    const bubble = document.createElement('div');
+    bubble.className = 'message__bubble';
+
+    const textEl = document.createElement('div');
+    textEl.className = 'message__text';
+    textEl.textContent = text;
+
+    bubble.appendChild(textEl);
+    article.appendChild(meta);
+    article.appendChild(bubble);
+
+    return { article, textEl };
+  }
+
+  function appendMessage(role, text, timestamp) {
+    const { article, textEl } = buildMessage(role, text, timestamp);
+    messagesContainer.appendChild(article);
+    scrollToBottom();
+    return textEl;
+  }
+
+  function renderMessages() {
+    messagesContainer.replaceChildren();
+    const conversation = activeConversation();
+    appendMessage('assistant', WELCOME_TEXT, conversation.createdAt);
+    conversation.messages.forEach((m) => appendMessage(m.role, m.text, m.time));
+  }
+
+  function renderConversationList() {
+    conversationList.replaceChildren();
+    state.conversations.forEach((conversation) => {
+      const item = document.createElement('li');
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'conversation-item';
+      button.dataset.id = conversation.id;
+      button.textContent = conversation.title;
+      button.title = conversation.title;
+      if (conversation.id === state.activeId) {
+        button.classList.add('conversation-item--active');
+        button.setAttribute('aria-current', 'true');
+      }
+      button.disabled = isStreaming;
+      item.appendChild(button);
+      conversationList.appendChild(item);
+    });
+  }
+
+  function renderAll() {
+    renderConversationList();
+    renderMessages();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Rate limit (429)
+  // ---------------------------------------------------------------------------
+
+  function clearRateLimit() {
+    if (rateLimitTimer) {
+      clearInterval(rateLimitTimer);
+      rateLimitTimer = null;
+    }
+    chatInput.disabled = false;
+  }
+
+  function handleRateLimit(retryAfterSeconds) {
+    let remaining = Math.max(1, parseInt(retryAfterSeconds, 10) || 10);
+    chatInput.disabled = true;
+    setSendEnabled(false);
+
+    function updateRateAlert() {
+      showAlert(
+        'Rate limit reached',
+        `You have sent too many requests. Please wait ${remaining} second${remaining === 1 ? '' : 's'} before sending another message.`,
+        'warning'
+      );
+    }
+
+    updateRateAlert();
+
+    if (rateLimitTimer) clearInterval(rateLimitTimer);
+    rateLimitTimer = setInterval(() => {
+      remaining -= 1;
+      if (remaining <= 0) {
+        clearRateLimit();
+        clearAlert();
+        updateCharCount();
+        chatInput.focus();
+        announce('Rate limit lifted. You may send your message now.');
+      } else {
+        updateRateAlert();
+      }
+    }, 1000);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Sending
+  // ---------------------------------------------------------------------------
+
+  /**
+   * Send citizen message and stream assistant response via SSE.
+   */
+  async function sendMessage() {
+    if (isStreaming || rateLimitTimer !== null) return;
+
+    const messageText = chatInput.value.trim();
+    if (!messageText) return;
+    if (messageText.length > maxMessageChars) {
+      showAlert('Message too long', `Your message exceeds the limit of ${maxMessageChars} characters.`);
+      return;
+    }
+
+    clearAlert();
+    const conversation = activeConversation();
+    const sessionId = conversation.id;
+
+    // Add user message
+    const userTime = Date.now();
+    conversation.messages.push({ role: 'user', text: messageText, time: userTime });
+    if (conversation.title === NEW_TITLE) {
+      conversation.title = titleFrom(messageText);
+    }
+    saveState();
+    appendMessage('user', messageText, userTime);
+
+    // Clear input & reset state
+    chatInput.value = '';
+    isStreaming = true;
+    updateCharCount();
+    renderConversationList();
+    setNavigationBusy(true);
+
+    setTyping(true);
+    scrollToBottom();
+
+    let assistantTextElement = null;
+    let assistantMessage = null;
+
+    try {
+      const response = await fetch('/api/chat', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Accept': 'text/event-stream',
+        },
+        body: JSON.stringify({
+          session_id: sessionId,
+          message: messageText,
+        }),
+      });
+
+      if (response.status === 429) {
+        setTyping(false);
+        handleRateLimit(response.headers.get('Retry-After') || '10');
+        return;
+      }
+
+      if (response.status === 400) {
+        setTyping(false);
+        const errorData = await response.json().catch(() => ({}));
+        showAlert('Invalid request', errorData.detail || 'Please check your message and try again.');
+        return;
+      }
+
+      if (!response.ok) {
+        setTyping(false);
+        showAlert('Service unavailable', 'Unable to reach the assistant. Please try again in a moment.');
+        return;
+      }
+
+      // Stream response using ReadableStream and TextDecoder
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder('utf-8');
+      let buffer = '';
+      let currentEvent = 'delta';
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split('\n');
+        buffer = lines.pop(); // keep partial line for next iteration
+
+        for (const line of lines) {
+          const trimmed = line.trim();
+          if (!trimmed) {
+            currentEvent = 'delta';
+            continue;
+          }
+
+          if (trimmed.startsWith('event:')) {
+            currentEvent = trimmed.slice(6).trim();
+          } else if (trimmed.startsWith('data:')) {
+            const dataStr = trimmed.slice(5).trim();
+            if (!dataStr) continue;
+
+            try {
+              const data = JSON.parse(dataStr);
+
+              if (currentEvent === 'delta' && data.text) {
+                // First delta chunk: create assistant bubble and hide typing indicator
+                if (!assistantTextElement) {
+                  setTyping(false);
+                  const now = Date.now();
+                  assistantTextElement = appendMessage('assistant', '', now);
+                  assistantMessage = { role: 'assistant', text: '', time: now };
+                  conversation.messages.push(assistantMessage);
+                }
+                assistantTextElement.textContent += data.text;
+                assistantMessage.text += data.text;
+                scrollToBottom();
+              } else if (currentEvent === 'error') {
+                showAlert('Error', data.message || 'An error occurred while generating the response.');
+              }
+            } catch {
+              // Ignore unparseable SSE line
+            }
+          }
+        }
+      }
+
+      announce('Assistant finished responding.');
+    } catch {
+      showAlert('Connection error', 'Network connection was interrupted. Please check your connection.');
+    } finally {
+      setTyping(false);
+      isStreaming = false;
+      saveState();
+      setNavigationBusy(false);
+      updateCharCount();
+      if (!chatInput.disabled) chatInput.focus();
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Conversation navigation
+  // ---------------------------------------------------------------------------
+
+  function switchTo(id) {
+    if (isStreaming || id === state.activeId) return;
+    if (!state.conversations.some((c) => c.id === id)) return;
+    clearRateLimit();
+    clearAlert();
+    state.activeId = id;
+    saveState();
+    renderAll();
+    updateCharCount();
+    chatInput.focus();
+    announce(`Opened conversation: ${activeConversation().title}`);
+  }
+
+  function startNewConversation() {
+    if (isStreaming) return;
+    clearRateLimit();
+    clearAlert();
+    const current = activeConversation();
+    // An empty conversation is reused instead of piling up blank entries.
+    if (!current || current.messages.length > 0) {
+      createConversation();
+    }
+    chatInput.value = '';
+    renderAll();
+    updateCharCount();
+    chatInput.focus();
+    announce('New conversation started.');
+  }
+
+  // ---------------------------------------------------------------------------
+  // Startup
+  // ---------------------------------------------------------------------------
+
+  function init() {
+    setupTheme();
+    loadState();
+    renderAll();
+
+    chatInput.addEventListener('input', updateCharCount);
+
+    chatInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        sendMessage();
+      }
+    });
+
+    chatForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      sendMessage();
+    });
+
+    btnNewChat.addEventListener('click', startNewConversation);
+
+    conversationList.addEventListener('click', (e) => {
+      const button = e.target.closest('button[data-id]');
+      if (button) switchTo(button.dataset.id);
+    });
+
+    loadConfig();
+    chatInput.focus();
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
+})();

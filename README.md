@@ -217,7 +217,7 @@ Names are scenario ids or standalone agent names (see `list`). `--kind scenario|
 
 ### Where things live
 
-Scenario agents are defined in `agents/`, their Python tools in `tools/`, knowledge-base sources in `knowledge/`, approval flows in `flows/`, and the manifest that ties them together in `scenarios/<id>/scenario.yaml`. Evaluation test cases are in `evaluation/`, standalone agents in `standalone/`, and demo scripts and slides in `docs/demo/`. The CLI is in `src/wxodemo/` with its tests in `tests/`. The `plans/` folder holds the plan Bob and the author wrote before building each scenario or feature, with the decisions and test notes recorded as work progressed. Read them to see how a plan-first workflow with Bob unfolds; they are working notes, not user documentation.
+Scenario agents are defined in `agents/`, their Python tools in `tools/`, knowledge-base sources in `knowledge/`, approval flows in `flows/`, and the manifest that ties them together in `scenarios/<id>/scenario.yaml`. Evaluation test cases are in `evaluation/`, standalone agents in `standalone/`, and demo scripts and slides in `docs/demo/`. Custom applications that call the deployed agents, such as the localhost-only Carbon chat for the citizen Q&A agent, are in [`apps/`](apps/README.md). The CLI is in `src/wxodemo/` with its tests in `tests/`. The `plans/` folder holds the plan Bob and the author wrote before building each scenario or feature, with the decisions and test notes recorded as work progressed. Read them to see how a plan-first workflow with Bob unfolds; they are working notes, not user documentation.
 
 ### Smoke tests
 
@@ -258,7 +258,10 @@ The command exits 1 when its output is piped or redirected (a progress-rendering
 pip install pytest ruff
 python -m pytest -q                              # no network, no ADK login, no env.cfg needed
 python -m ruff check src tests wxodemo.py
+python -m ruff check apps                        # the custom apps
 ```
+
+The tests for the apps (`tests/test_citizen_chat_*.py`) that need FastAPI skip themselves unless you also run `pip install -r apps/requirements.txt`.
 
 ## Traffic generator
 

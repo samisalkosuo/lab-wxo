@@ -93,3 +93,14 @@ class FakeOrchestrate:
 
     def commands(self) -> list[str]:
         return [" ".join(c) for c in self.calls if c[1:3] != ["list", "--verbose"]]
+
+
+def parse_sse(text: str) -> list[tuple[str, dict]]:
+    """Split a text/event-stream body into (event, data) pairs; data is the decoded JSON."""
+    events = []
+    for block in text.strip().split("\n\n"):
+        if not block.strip():
+            continue
+        fields = dict(line.split(": ", 1) for line in block.splitlines())
+        events.append((fields["event"], json.loads(fields["data"])))
+    return events
