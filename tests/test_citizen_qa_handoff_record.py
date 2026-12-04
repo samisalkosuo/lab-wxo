@@ -22,7 +22,7 @@ from tools.citizen_qa import citizen_qa as cqa  # noqa: E402
 from tools.citizen_qa import storecodec as codec  # noqa: E402
 
 ARGS = {"language": "English", "question_summary": "I need a person to look at my permit",
-        "topic_hint": "PARK", "contact": "me@example.com"}
+        "contact": "me@example.com"}
 
 
 def _call(**kwargs) -> dict:
@@ -52,7 +52,7 @@ def test_case_is_recorded_with_the_same_id(monkeypatch):
     assert data["simulated"] is True and data["delivered"] is False
     assert len(fake.written) == 1
     assert [r["case_id"] for r in _cases(fake)] == [data["case_id"]]
-    assert _cases(fake)[0]["topic"] == "PARK"
+    assert _cases(fake)[0]["language"] == "en"
 
 
 def test_result_is_the_same_with_and_without_the_store(monkeypatch):
@@ -87,22 +87,20 @@ def test_store_missing_does_not_fail_the_handoff(monkeypatch):
     assert plain["case_id"].startswith("HC-")
 
 
-def test_no_topic_is_recorded_as_none(monkeypatch):
+def test_record_name_has_none_in_the_old_topic_slot(monkeypatch):
     fake = CustomStoreWxo()
     _mock_store_env(monkeypatch, fake)
 
-    data = _call(topic_hint="")
+    data = _call()
 
     assert data["status"] == "success"
-    assert _cases(fake)[0]["topic"] is None
-
+    assert list(fake.written)[0].startswith("HC_") and "_NONE_" in list(fake.written)[0]
 
 def test_invalid_input_writes_nothing(monkeypatch):
     fake = CustomStoreWxo()
     _mock_store_env(monkeypatch, fake)
 
     assert _call(question_summary="  ")["error_code"] == "EMPTY_SUMMARY"
-    assert _call(topic_hint="NOPE")["error_code"] == "UNKNOWN_TOPIC"
     assert fake.written == {}
 
 

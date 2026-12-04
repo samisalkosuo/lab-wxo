@@ -19,16 +19,15 @@ import yaml
 _REPO_ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(_REPO_ROOT))
 
-from tools.citizen_qa import entry as entry_mod  # noqa: E402
-from tools.citizen_qa_writer import kbclient  # noqa: E402
 from tools.citizen_qa import citizen_qa as cqa  # noqa: E402
+from tools.citizen_qa import entry as entry_mod  # noqa: E402
 from tools.citizen_qa_writer import citizen_qa_writer as cqa_writer  # noqa: E402
 
 SEED_DIR = _REPO_ROOT / "knowledge" / "citizen-qa" / "entries"
 
 
 def good(**over) -> dict:
-    d = dict(entry_id="QA-PARK-006", version=1, topic="PARK", status="voimassa",
+    d = dict(entry_id="QA-019", version=1, status="voimassa",
              effective_date="2026-01-01", question="Saako pysäköintikiekkoa käyttää torilla?",
              answer="Torilla saa pysäköidä pysäköintikiekolla enintään kaksi tuntia.",
              source="Pysäköintitaksa 2026, 9 §", replaces="", paraphrases="Torin pysäköinti")
@@ -83,20 +82,20 @@ def run(fake, fields=None, wait=30):
 # write_entry
 # ---------------------------------------------------------------------------
 def test_new_entry_is_written_as_a_new_file_in_the_validated_format():
-    fake = FakeWxo(files=["QA-PARK-001_v1.txt"])
+    fake = FakeWxo(files=["QA-001_v1.txt"])
     out = run(fake)
     assert out["status"] == "stored" and out["stored"] is True
-    assert out["file_name"] == "QA-PARK-006_v1.txt" and out["reference"] == "QA-PARK-006 v1"
+    assert out["file_name"] == "QA-019_v1.txt" and out["reference"] == "QA-019 v1"
     assert out["index_status"] == "ready"
-    assert fake.written["QA-PARK-006_v1.txt"] == entry_mod.render(entry_mod.validate(good())["normalized"])
+    assert fake.written["QA-019_v1.txt"] == entry_mod.render(entry_mod.validate(good())["normalized"])
     assert [c[0] for c in fake.calls].count("PUT") == 1
 
 
 def test_next_version_is_accepted_and_skipped_or_repeated_versions_are_refused():
-    files = ["QA-PARK-006_v1.txt"]
-    v2 = good(version=2, replaces="QA-PARK-006 v1", answer="Kolme tuntia.", effective_date="2026-06-01")
+    files = ["QA-019_v1.txt"]
+    v2 = good(version=2, replaces="QA-019 v1", answer="Kolme tuntia.", effective_date="2026-06-01")
     assert run(FakeWxo(files=files), v2)["status"] == "stored"
-    for bad in (good(version=1), good(version=3, replaces="QA-PARK-006 v2")):
+    for bad in (good(version=1), good(version=3, replaces="QA-019 v2")):
         fake = FakeWxo(files=files)
         out = run(fake, bad)
         assert out["status"] == "rejected" and out["error_code"] == "VERSION_CONFLICT"
@@ -106,22 +105,22 @@ def test_next_version_is_accepted_and_skipped_or_repeated_versions_are_refused()
 
 def test_version_two_of_an_entry_missing_from_the_kb_is_refused():
     fake = FakeWxo(files=[])
-    out = run(fake, good(version=2, replaces="QA-PARK-006 v1"))
+    out = run(fake, good(version=2, replaces="QA-019 v1"))
     assert out["error_code"] == "VERSION_CONFLICT" and out["latest_existing_version"] is None
 
 
 def test_invalid_entry_is_rejected_before_any_network_call():
     fake = FakeWxo()
-    out = run(fake, good(topic="MOON"))
+    out = run(fake, good(answer=""))
     assert out["status"] == "rejected" and out["error_code"] == "INVALID_ENTRY" and out["problems"]
     assert fake.calls == []
 
 
 def test_revoking_is_a_new_version_with_status_kumottu():
-    fake = FakeWxo(files=["QA-PARK-006_v1.txt"])
-    out = run(fake, good(version=2, replaces="QA-PARK-006 v1", status="kumottu", answer="Kumottu."))
+    fake = FakeWxo(files=["QA-019_v1.txt"])
+    out = run(fake, good(version=2, replaces="QA-019 v1", status="kumottu", answer="Kumottu."))
     assert out["status"] == "stored" and out["entry_status"] == "kumottu"
-    assert "Tila: kumottu" in fake.written["QA-PARK-006_v2.txt"]
+    assert "Tila: kumottu" in fake.written["QA-019_v2.txt"]
 
 
 @pytest.mark.parametrize("fake, code", [
@@ -153,54 +152,54 @@ def test_secrets_never_appear_in_results():
 SEED_FILES = [p.name for p in sorted(SEED_DIR.glob("*.txt"))]
 
 
-def list_all(topic="", fake=None):
-    return cqa_writer.list_entries(topic, "key-secret", "https://x/instances/1", http=fake or FakeWxo(files=SEED_FILES))
+def list_all(fake=None):
+    return cqa_writer.list_entries("key-secret", "https://x/instances/1", http=fake or FakeWxo(files=SEED_FILES))
 
 
 def test_list_entries_reports_versions_and_next_version_for_the_seed():
-    out = list_all("WASTE")
+    out = list_all()
     by_id = {e["entry_id"]: e for e in out["entries"]}
-    assert by_id["QA-WASTE-001"]["versions"] == [1, 2] and by_id["QA-WASTE-001"]["next_version"] == 3
-    assert by_id["QA-WASTE-002"]["latest_version"] == 1
-    assert out["next_free_entry_id"] == {"WASTE": "QA-WASTE-004"}
-    assert all(e["entry_id"].startswith("QA-WASTE-") for e in out["entries"])
+    assert by_id["QA-006"]["versions"] == [1, 2] and by_id["QA-006"]["next_version"] == 3
+    assert by_id["QA-014"]["versions"] == [1, 2]
+    assert by_id["QA-007"]["latest_version"] == 1
+    assert all(e["entry_id"].startswith("QA-") for e in out["entries"])
 
 
-def test_list_entries_all_topics_gives_a_next_free_id_per_topic():
-    out = list_all("")
-    assert out["next_free_entry_id"] == {
-        "PARK": "QA-PARK-006", "WASTE": "QA-WASTE-004", "DAYCARE": "QA-DAYCARE-005",
-        "BUILD": "QA-BUILD-003", "LEISURE": "QA-LEISURE-005"}
-    assert len(out["entries"]) == 18  # 20 files: WASTE-001 and LEISURE-002 have two versions
+def test_list_entries_gives_one_next_free_id():
+    out = list_all()
+    assert out["next_free_entry_id"] == "QA-019"
+    assert len(out["entries"]) == 18  # 20 files: QA-006 and QA-014 have two versions
+    assert "topic_filter" not in out
 
 
 def test_list_entries_ignores_other_files_and_handles_an_empty_kb():
-    out = list_all("PARK", FakeWxo(files=["seed.txt", "notes.docx", "QA-PARK-007_v1.txt"]))
-    assert [e["entry_id"] for e in out["entries"]] == ["QA-PARK-007"]
-    assert out["next_free_entry_id"] == {"PARK": "QA-PARK-008"}
-    empty = list_all("PARK", FakeWxo(files=[]))
-    assert empty["status"] == "none" and empty["next_free_entry_id"] == {"PARK": "QA-PARK-001"}
+    out = list_all(FakeWxo(files=["seed.txt", "notes.docx", "QA-007_v1.txt", "QA-PARK-009_v1.txt"]))
+    assert [e["entry_id"] for e in out["entries"]] == ["QA-007"]
+    assert out["next_free_entry_id"] == "QA-008"
+    empty = list_all(FakeWxo(files=[]))
+    assert empty["status"] == "none" and empty["next_free_entry_id"] == "QA-001"
 
 
 def test_list_entries_reports_api_errors_without_secrets():
-    out = list_all("", FakeWxo(kb_count=0))
+    out = list_all(FakeWxo(kb_count=0))
     assert out["status"] == "error" and out["error_code"] == "KB_NOT_FOUND"
     assert "key-secret" not in json.dumps(out)
 
 
-def test_list_tool_validates_topic_and_connection(monkeypatch):
-    bad = json.loads(cqa_writer.cqa_list_kb_entries.fn(topic="NOPE"))
-    assert bad["error_code"] == "UNKNOWN_TOPIC"
+def test_list_tool_has_no_topic_parameter_and_checks_the_connection(monkeypatch):
+    assert _params(cqa_writer.cqa_list_kb_entries) == []
+    assert "topic" not in _params(cqa_writer.cqa_write_kb_entry)
     monkeypatch.setattr(cqa_writer, "_kb_credentials", lambda: None)
-    assert json.loads(cqa_writer.cqa_list_kb_entries.fn(topic="PARK"))["error_code"] == "CONNECTION_MISSING"
+    assert json.loads(cqa_writer.cqa_list_kb_entries.fn())["error_code"] == "CONNECTION_MISSING"
 
 
 def test_list_tool_does_not_write(monkeypatch):
     fake = FakeWxo(files=SEED_FILES)
     monkeypatch.setattr(cqa_writer, "_kb_credentials", lambda: ("k", "https://x/instances/1", ""))
     real = cqa_writer.list_entries
-    monkeypatch.setattr(cqa_writer, "list_entries", lambda topic, *a: real(topic, *a, http=fake))
-    assert json.loads(cqa_writer.cqa_list_kb_entries.fn(topic="LEISURE"))["status"] == "found"
+    monkeypatch.setattr(cqa_writer, "list_entries", lambda *a: real(*a, http=fake))
+    out = json.loads(cqa_writer.cqa_list_kb_entries.fn())
+    assert out["status"] == "found" and out["next_free_entry_id"] == "QA-019"
     assert "PUT" not in [c[0] for c in fake.calls]
 
 
@@ -230,34 +229,46 @@ def test_tool_uses_connection_credentials(monkeypatch):
 
 
 # ---------------------------------------------------------------------------
-# no named officials: the owner is the city, the topic is still validated
+# entry validation without topic and city ownership
 # ---------------------------------------------------------------------------
-def _problem_codes(**over):
-    return {p["code"] for p in entry_mod.validate(good(**over))["problems"]}
+def good_entry(**over) -> dict:
+    d = dict(entry_id="QA-001", version=1, status="voimassa",
+             effective_date="2026-01-01", question="Saako pysäköintikiekkoa käyttää torilla?",
+             answer="Torilla saa pysäköidä pysäköintikiekolla enintään kaksi tuntia.",
+             source="Pysäköintitaksa 2026, 9 §", replaces="", paraphrases="Torin pysäköinti")
+    d.update(over)
+    return d
 
 
-def test_topic_is_still_validated():
-    assert "UNKNOWN_TOPIC" in _problem_codes(topic="MOON")
-    assert "UNKNOWN_TOPIC" in _problem_codes(topic="")
-    assert "TOPIC_MISMATCH" in _problem_codes(topic="WASTE")  # entry id is QA-PARK-006
-    assert _problem_codes() == set()
+def _entry_problem_codes(**over):
+    return {p["code"] for p in entry_mod.validate(good_entry(**over))["problems"]}
+
+
+def test_entry_validation_id_format_and_no_topic():
+    assert "BAD_ENTRY_ID" in _entry_problem_codes(entry_id="QA-PARK-001")
+    assert "BAD_ENTRY_ID" in _entry_problem_codes(entry_id="PARK-001")
+    assert "BAD_ENTRY_ID" in _entry_problem_codes(entry_id="QA-1")
+    assert _entry_problem_codes(entry_id="QA-001") == set()
+    # topic field is ignored and does not cause problems
+    assert _entry_problem_codes(topic="MOON") == set()
 
 
 def test_validation_has_no_owner_or_authority_rule_and_ignores_an_old_owner_id():
-    assert entry_mod.validate(good())["problems"] == []
-    assert entry_mod.validate(good(owner_id="O-106"))["problems"] == []  # extra key is ignored
-    for code in ("UNKNOWN_OFFICIAL", "NOT_AUTHORISED"):
-        assert code not in _problem_codes(topic="LEISURE", entry_id="QA-LEISURE-005")
-    normalized = entry_mod.validate(good())["normalized"]
+    assert entry_mod.validate(good_entry())["problems"] == []
+    # extra key is ignored
+    assert entry_mod.validate(good_entry(owner_id="O-106"))["problems"] == []
+    normalized = entry_mod.validate(good_entry())["normalized"]
     assert not [k for k in normalized if k.startswith("owner")]
+    assert "topic" not in normalized
 
 
 def test_entry_text_owner_line_is_the_city_without_id_or_unit():
-    text = entry_mod.render(entry_mod.validate(good())["normalized"])
+    text = entry_mod.render(entry_mod.validate(good_entry())["normalized"])
     assert "Vastuuhenkilö: Koivurannan kaupunki\n" in text
     owner_line = next(line for line in text.splitlines() if line.startswith("Vastuuhenkilö:"))
     assert owner_line == "Vastuuhenkilö: Koivurannan kaupunki"
     assert "O-1" not in text and "(" not in owner_line
+    assert "Aihe:" not in text
     assert entry_mod.OWNER == "Koivurannan kaupunki"
 
 
@@ -265,21 +276,28 @@ def test_written_document_carries_the_city_owner_line():
     fake = FakeWxo(files=[])
     out = run(fake)
     assert out["status"] == "stored"
-    assert "Vastuuhenkilö: Koivurannan kaupunki\n" in fake.written["QA-PARK-006_v1.txt"]
+    assert "Vastuuhenkilö: Koivurannan kaupunki\n" in fake.written["QA-019_v1.txt"]
 
 
 def _params(tool):
     return list(inspect.signature(getattr(tool, "fn", tool)).parameters)
 
 
-def test_tool_schemas_have_no_owner_id():
+def test_tool_schemas_have_no_owner_id_or_topic():
     assert "owner_id" not in _params(cqa.cqa_validate_entry)
-    assert "owner_id" not in _params(cqa_writer.cqa_write_kb_entry)
-    assert _params(cqa_writer.cqa_write_kb_entry)[-1] == "gap_id"  # the optional gap id stays last
-    out = json.loads(cqa.cqa_validate_entry.fn(**good()))
+    assert "topic" not in _params(cqa.cqa_validate_entry)
+    assert "topic_hint" not in _params(cqa.cqa_log_unanswered_question)
+    assert "category" in _params(cqa.cqa_log_unanswered_question)
+    assert "topic" not in _params(cqa.cqa_list_unanswered_questions)
+    assert "category" in _params(cqa.cqa_list_unanswered_questions)
+    assert "topic_hint" not in _params(cqa.cqa_create_handoff_case)
+    assert hasattr(cqa, "cqa_manage_unanswered_question")
+    assert _params(cqa.cqa_manage_unanswered_question) == ["gap_id", "action"]
+    out = json.loads(cqa.cqa_validate_entry.fn(**good_entry()))
     assert out["valid"] is True
     assert "Vastuuhenkilö: Koivurannan kaupunki" in out["document_text"]
-    assert json.loads(cqa.cqa_validate_entry.fn(**good(topic="MOON")))["valid"] is False
+    assert "Aihe:" not in out["document_text"]
+    assert json.loads(cqa.cqa_validate_entry.fn(**good_entry(entry_id="INVALID")))["valid"] is False
 
 
 def test_authority_tool_and_officials_data_are_removed():

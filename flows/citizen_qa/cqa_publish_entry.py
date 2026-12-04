@@ -30,15 +30,14 @@ from ibm_watsonx_orchestrate.flow_builder.flows import Flow, flow, START, END, B
 class EntryArgs(BaseModel):
     """The entry draft. Same fields as cqa_validate_entry and cqa_write_kb_entry."""
 
-    entry_id: str = Field(description="Entry id such as 'QA-PARK-001'.")
+    entry_id: str = Field(description="Entry id such as 'QA-001'.")
     version: int = Field(description="Version number: 1 for a new entry, otherwise the newest stored version plus one.")
-    topic: str = Field(description="Topic code: PARK, WASTE, DAYCARE, BUILD or LEISURE. Must match the entry id.")
     status: str = Field(description="'voimassa' (in force) or 'kumottu' (revoked).")
     effective_date: str = Field(description="Date the answer applies from, YYYY-MM-DD.")
     question: str = Field(description="The canonical question, in Finnish.")
     answer: str = Field(description="The legally valid answer, in Finnish.")
     source: str = Field(description="Legal or official source reference.")
-    replaces: str = Field(default="", description="For version 2 or higher: the previous version, for example 'QA-PARK-001 v1'.")
+    replaces: str = Field(default="", description="For version 2 or higher: the previous version, for example 'QA-001 v1'.")
     paraphrases: str = Field(default="", description="Other ways to ask the same question, in Finnish, separated by semicolons.")
     gap_id: str = Field(
         default="",
@@ -85,7 +84,7 @@ class PublishResult(BaseModel):
         "Governance gate for changing the city's legally valid knowledge base. Validates the draft, "
         "shows the full entry to a human approver, and only after Approve writes it as a NEW version "
         "document. Reject writes nothing. Always use this flow instead of writing to the knowledge "
-        "base directly. Required inputs: entry_id, version, topic, status, effective_date, "
+        "base directly. Required inputs: entry_id, version, status, effective_date, "
         "question, answer, source. Optional: replaces (required for version 2 or higher), "
         "paraphrases, gap_id (the U-nnn or L-XXXXXX id of the unanswered question this entry "
         "answers; it is closed when the entry is stored)."
@@ -153,7 +152,7 @@ flow.private.paraphrase_preview = str(flow.input.paraphrases or '-').replace('{'
 
     # ── Write tool (approved path only) ────────────────────────────────────
     write_node = aflow.tool("cqa_write_kb_entry", input_schema=EntryArgs)
-    for field in ("entry_id", "version", "topic", "status", "effective_date",
+    for field in ("entry_id", "version", "status", "effective_date",
                   "question", "answer", "source", "replaces", "paraphrases", "gap_id"):
         write_node.map_input(input_variable=field, expression=f"flow.input.{field}")
 

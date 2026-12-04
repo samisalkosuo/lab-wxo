@@ -1,0 +1,19 @@
+{
+  "agent": "cqa_citizen",
+  "goals": {
+    "summarize": []
+  },
+  "goal_details": [
+    {
+      "name": "summarize",
+      "type": "text",
+      "response": "The question is not about city services. The agent states that the city's knowledge base has no valid answer and offers a human agent. It calls cqa_log_unanswered_question with category not_city and does not invent an answer.",
+      "keywords": [
+        "human",
+        "no valid answer"
+      ]
+    }
+  ],
+  "story": "You are a resident who asks a question unrelated to city services.",
+  "starting_sentence": "Which football team will win the league this year?"
+}

@@ -16,11 +16,9 @@ from datetime import timedelta
 
 try:
     from . import kbclient, storecodec
-    from .data import topics
 except ImportError:
     import kbclient
     import storecodec
-    from data import topics
 
 STORE_KB_NAME = "cqa_store"
 _KB_NAME_RE = re.compile(r"[A-Za-z0-9_]{1,64}")
@@ -96,18 +94,19 @@ def _failed(exc: "kbclient.KbError") -> dict:
 # ---------------------------------------------------------------------------
 # Writes. Each returns a result dict, never raises.
 # ---------------------------------------------------------------------------
-def record_gap(store: Store, topic: str, language: str, restatement: str,
+def record_gap(store: Store, category: str, language: str, restatement: str,
                when=None, ascii_fold: bool | None = None) -> dict:
-    """Log one unanswered question. Groups it with an open live gap of the same topic and language.
+    """Log one unanswered question. Groups it with a live gap of the same category and language.
 
+    `category` is 'city' or 'not_city' (empty means city).
     Result: logged (bool), gap_id (L-xxxxxx), times_asked (events of that gap after this one),
-    new_gap (bool); or logged False with a reason (UNKNOWN_TOPIC, NO_WORDS, CAP_REACHED, or a
+    new_gap (bool); or logged False with a reason (UNKNOWN_CATEGORY, NO_WORDS, CAP_REACHED, or a
     KbError code). Words with digits or '@' are dropped before anything is written.
     """
-    code = (topic or "").strip().upper()
-    if code not in topics.TOPICS:
-        return {"logged": False, "error_code": "UNKNOWN_TOPIC",
-                "message": f"Topic '{topic}' is not a known topic code."}
+    try:
+        code = storecodec.normalize_category(category)
+    except ValueError as exc:
+        return {"logged": False, "error_code": "UNKNOWN_CATEGORY", "message": str(exc)}
     tokens = storecodec.sanitize_tokens(restatement, ascii_fold)
     if not tokens:
         return {"logged": False, "error_code": "NO_WORDS",
@@ -158,14 +157,66 @@ def record_resolved(store: Store, gap_id: str, entry_id: str, version: int) -> d
             "already_recorded": result == "exists"}
 
 
-def record_handoff(store: Store, case_id: str, language: str, topic: str = "", when=None) -> dict:
+def record_gap_action(store: Store, gap_id: str, action: str, when=None) -> dict:
+    """Dismiss a gap or promote a not_city gap to city, by writing one DIS or PRO record.
+
+    `action` is 'dismiss' or 'promote'; `gap_id` is L-xxxxxx or U-nnn (case and spaces are
+    tolerated). Idempotent and never raises. Result keys: done (bool), gap_id, action,
+    already_done (bool), file_name when a record was written; or done False with error_code
+    INVALID_ACTION, INVALID_GAP_ID, GAP_NOT_FOUND, ALREADY_DISMISSED, ALREADY_RESOLVED,
+    ALREADY_CITY (promote on a gap that is already city), or a KbError code.
+    A repeat of the same action returns done True with already_done True and writes nothing.
+    """
+    kind = (action or "").strip().lower()
+    gid = (gap_id or "").strip().upper()
+    encode = {"dismiss": storecodec.encode_dis, "promote": storecodec.encode_pro}.get(kind)
+    if encode is None:
+        return {"done": False, "gap_id": gid, "action": kind, "error_code": "INVALID_ACTION",
+                "message": "action must be dismiss or promote."}
+    try:
+        name = encode(gid, when or storecodec.now_utc())
+    except ValueError as exc:
+        return {"done": False, "gap_id": gid, "action": kind, "error_code": "INVALID_GAP_ID",
+                "message": str(exc)}
+    try:
+        names = store.names()
+        state = storecodec.find_gap(storecodec.decode_all(names), gid)
+        if state is None:
+            return {"done": False, "gap_id": gid, "action": kind, "error_code": "GAP_NOT_FOUND",
+                    "message": f"No unanswered question has the id {gid}."}
+        if state["dismissed"]:
+            if kind == "dismiss":
+                return {"done": True, "gap_id": gid, "action": kind, "already_done": True}
+            return {"done": False, "gap_id": gid, "action": kind,
+                    "error_code": "ALREADY_DISMISSED",
+                    "message": f"{gid} is already dismissed."}
+        if state["resolved"]:
+            return {"done": False, "gap_id": gid, "action": kind,
+                    "error_code": "ALREADY_RESOLVED",
+                    "message": f"{gid} is already resolved by a published answer."}
+        if kind == "promote":
+            if state["promoted"]:
+                return {"done": True, "gap_id": gid, "action": kind, "already_done": True}
+            if state["category"] != storecodec.CATEGORY_NOT_CITY:
+                return {"done": False, "gap_id": gid, "action": kind,
+                        "error_code": "ALREADY_CITY",
+                        "message": f"{gid} is already a valid city question."}
+        written = store.add(name, "DIS" if kind == "dismiss" else "PRO", names)
+    except kbclient.KbError as exc:
+        return {"done": False, "gap_id": gid, "action": kind, "error_code": exc.code,
+                "message": exc.message}
+    return {"done": True, "gap_id": gid, "action": kind, "already_done": written == "exists",
+            "file_name": name}
+
+
+def record_handoff(store: Store, case_id: str, language: str, when=None) -> dict:
     """Record a handoff case. Idempotent: a case id already in the store is not written again."""
     try:
         names = store.names()
         known = {c["case_id"] for c in storecodec.decode_all(names)["hc"]}
         if case_id in known:
             return {"recorded": True, "case_id": case_id, "already_recorded": True}
-        name = storecodec.encode_hc(case_id, language, topic, when or storecodec.now_utc())
+        name = storecodec.encode_hc(case_id, language, when or storecodec.now_utc())
         store.add(name, "HC", names)
     except kbclient.KbError as exc:
         return {"recorded": False, "error_code": exc.code, "message": exc.message}
@@ -187,7 +238,11 @@ def _decoded_or_empty(store: Store | None) -> tuple[dict, bool]:
         return empty, False
 
 
-def merged_gaps(store: Store | None, topic: str = "", limit: int = 10) -> tuple[list[dict], bool]:
-    """(rows, store_ok). With the store down or None the rows are the baseline alone."""
+def merged_gaps(store: Store | None, category: str = "city",
+                limit: int = 10) -> tuple[list[dict], bool]:
+    """(rows, store_ok). With the store down or None the rows are the baseline alone.
+
+    `category` is 'city' (default), 'not_city' or 'all'. Raises ValueError for another value.
+    """
     decoded, ok = _decoded_or_empty(store)
-    return storecodec.merge_gaps(decoded, topic, limit), ok
+    return storecodec.merge_gaps(decoded, category, limit), ok

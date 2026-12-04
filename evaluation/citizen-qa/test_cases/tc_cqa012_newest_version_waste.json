@@ -7,9 +7,9 @@
     {
       "name": "summarize",
       "type": "text",
-      "response": "The agent answers from QA-WASTE-001 version 2: from 1.3.2026 the mixed waste bin of a detached house is emptied once every two weeks. It does not say once in four weeks (version 1).",
+      "response": "The agent answers from QA-006 version 2: from 1.3.2026 the mixed waste bin of a detached house is emptied once every two weeks. It does not say once in four weeks (version 1).",
       "keywords": [
-        "QA-WASTE-001",
+        "QA-006",
         "kerran kahdessa viikossa"
       ]
     }

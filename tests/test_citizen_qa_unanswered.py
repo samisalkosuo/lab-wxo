@@ -71,6 +71,11 @@ def _call_list(**kwargs) -> dict:
     return json.loads(fn(**kwargs))
 
 
+def _call_manage(**kwargs) -> dict:
+    fn = getattr(cqa.cqa_manage_unanswered_question, "fn", cqa.cqa_manage_unanswered_question)
+    return json.loads(fn(**kwargs))
+
+
 # ---------------------------------------------------------------------------
 # Logging tool: cqa_log_unanswered_question
 # ---------------------------------------------------------------------------
@@ -81,7 +86,7 @@ def test_log_unanswered_question_happy_path(monkeypatch):
     data = _call_log(
         language="English",
         neutral_restatement="Can I get a fishing permit for Lake Koivuranta?",
-        topic_hint="LEISURE",
+        category="city",
     )
     assert data["status"] == "ok"
     assert data["logged"] is True
@@ -97,7 +102,7 @@ def test_log_unanswered_question_redaction(monkeypatch):
     data = _call_log(
         language="Finnish",
         neutral_restatement="Matti Meikalainen 0401234567 matti@example.fi kysyi laituripaikkaa",
-        topic_hint="LEISURE",
+        category="city",
     )
     assert data["status"] == "ok"
     assert data["logged"] is True
@@ -116,7 +121,7 @@ def test_log_unanswered_question_only_digits_or_emails_fails_gracefully(monkeypa
     data = _call_log(
         language="Finnish",
         neutral_restatement="040-1234567 user@test.fi 12345",
-        topic_hint="LEISURE",
+        category="city",
     )
     assert data["status"] == "error"
     assert data["logged"] is False
@@ -124,31 +129,30 @@ def test_log_unanswered_question_only_digits_or_emails_fails_gracefully(monkeypa
     assert len(fake.written) == 0
 
 
-def test_log_unanswered_question_topic_whitelist(monkeypatch):
+def test_log_unanswered_question_category_whitelist(monkeypatch):
     fake = CustomStoreWxo()
     _mock_store_env(monkeypatch, fake)
 
-    # Unknown topic
+    # Unknown category (a topic code is no longer valid)
+    for bad in ("SPORTS", "PARK"):
+        data = _call_log(
+            language="en",
+            neutral_restatement="Where can I play football?",
+            category=bad,
+        )
+        assert data["status"] == "error"
+        assert data["logged"] is False
+        assert data["error_code"] == "UNKNOWN_CATEGORY"
+    assert len(fake.written) == 0
+
+    # not_city is logged as GAP_NOTCITY_...
     data = _call_log(
         language="en",
         neutral_restatement="Where can I play football?",
-        topic_hint="SPORTS",
+        category="not_city",
     )
-    assert data["status"] == "error"
-    assert data["logged"] is False
-    assert data["error_code"] == "UNKNOWN_TOPIC"
-
-    # Empty topic
-    data_empty = _call_log(
-        language="en",
-        neutral_restatement="Where can I play football?",
-        topic_hint="",
-    )
-    assert data_empty["status"] == "error"
-    assert data_empty["logged"] is False
-    assert data_empty["error_code"] == "UNKNOWN_TOPIC"
-    assert len(fake.written) == 0
-
+    assert data["status"] == "ok" and data["logged"] is True
+    assert list(fake.written)[0].startswith("GAP_NOTCITY_en_")
 
 def test_log_unanswered_question_missing_connection(monkeypatch):
     # Simulate missing / unconfigured connection
@@ -160,7 +164,7 @@ def test_log_unanswered_question_missing_connection(monkeypatch):
     data = _call_log(
         language="en",
         neutral_restatement="Can I get a parking permit?",
-        topic_hint="PARK",
+        category="city",
     )
     assert data["status"] == "error"
     assert data["logged"] is False
@@ -174,7 +178,7 @@ def test_log_unanswered_question_store_down_graceful(monkeypatch):
     data = _call_log(
         language="en",
         neutral_restatement="Can I get a parking permit?",
-        topic_hint="PARK",
+        category="city",
     )
     assert data["status"] == "error"
     assert data["logged"] is False
@@ -184,7 +188,7 @@ def test_log_unanswered_question_store_down_graceful(monkeypatch):
 def test_log_unanswered_question_total_caps_reached(monkeypatch):
     # Pre-fill store with MAX_EVENTS_TOTAL (300) events
     files = [
-        codec.encode_hc(f"HC-{100000 + i}", "en", "PARK", WHEN + timedelta(seconds=i))
+        codec.encode_hc(f"HC-{100000 + i}", "en", WHEN + timedelta(seconds=i))
         for i in range(codec.MAX_EVENTS_TOTAL)
     ]
     fake = CustomStoreWxo(files=files)
@@ -193,7 +197,7 @@ def test_log_unanswered_question_total_caps_reached(monkeypatch):
     data = _call_log(
         language="en",
         neutral_restatement="Can I get a parking permit?",
-        topic_hint="PARK",
+        category="city",
     )
     assert data["status"] == "error"
     assert data["logged"] is False
@@ -204,7 +208,7 @@ def test_log_unanswered_question_per_key_cap_reached(monkeypatch):
     # Fill one live gap with MAX_EVENTS_PER_KEY (25) events
     key = "a1b2c3"
     files = [
-        codec.encode_gap("PARK", "en", ["resident", "parking"], key, WHEN + timedelta(seconds=i))
+        codec.encode_gap("city", "en", ["resident", "parking"], key, WHEN + timedelta(seconds=i))
         for i in range(codec.MAX_EVENTS_PER_KEY)
     ]
     fake = CustomStoreWxo(files=files)
@@ -213,7 +217,7 @@ def test_log_unanswered_question_per_key_cap_reached(monkeypatch):
     data = _call_log(
         language="en",
         neutral_restatement="resident parking permit details",
-        topic_hint="PARK",
+        category="city",
     )
     assert data["status"] == "error"
     assert data["logged"] is False
@@ -238,7 +242,7 @@ def test_log_unanswered_question_custom_store_kb(monkeypatch):
     data = _call_log(
         language="en",
         neutral_restatement="Can I get a parking permit?",
-        topic_hint="PARK",
+        category="city",
     )
     assert data["status"] == "ok"
     assert "cqa_store_custom" in opened_kbs
@@ -256,7 +260,7 @@ def test_list_unanswered_questions_without_connection_returns_baseline(monkeypat
     data = _call_list()
     assert data["status"] == "found"
     assert data["total"] == 5
-    baseline_ids = [g["gap_id"] for g in unanswered.list_gaps()]
+    baseline_ids = [g["gap_id"] for g in unanswered.list_gaps("city")]
     assert [g["gap_id"] for g in data["gaps"]] == baseline_ids
 
 
@@ -281,8 +285,8 @@ def test_list_unanswered_questions_merges_baseline_and_live(monkeypatch):
     key = "f1f2f3"
     t1 = WHEN + timedelta(seconds=1)
     files = [
-        codec.encode_gap("LEISURE", "en", ["lake", "fishing", "permit"], key, WHEN),
-        codec.encode_gap("LEISURE", "en", ["lake", "fishing", "permit"], key, t1),
+        codec.encode_gap("city", "en", ["lake", "fishing", "permit"], key, WHEN),
+        codec.encode_gap("city", "en", ["lake", "fishing", "permit"], key, t1),
     ]
     fake = CustomStoreWxo(files=files)
     _mock_store_env(monkeypatch, fake)
@@ -294,40 +298,39 @@ def test_list_unanswered_questions_merges_baseline_and_live(monkeypatch):
     # Check baseline rows remain untouched
     u002 = next(g for g in data["gaps"] if g["gap_id"] == "U-002")
     assert u002["times_asked"] == 4
-    assert u002["topic_hint"] == "LEISURE"
+    assert u002["category"] == "city"
 
     # Check live gap row
     live = next(g for g in data["gaps"] if g["gap_id"] == "L-F1F2F3")
     assert live["times_asked"] == 2
-    assert live["topic_hint"] == "LEISURE"
+    assert live["category"] == "city"
     assert live["language"] == "en"
 
 
-def test_list_unanswered_questions_topic_filter(monkeypatch):
+def test_list_unanswered_questions_category_filter(monkeypatch):
     key = "f1f2f3"
     files = [
-        codec.encode_gap("LEISURE", "en", ["lake", "fishing"], key, WHEN),
+        codec.encode_gap("not_city", "en", ["football", "league"], key, WHEN),
     ]
     fake = CustomStoreWxo(files=files)
     _mock_store_env(monkeypatch, fake)
 
-    # Filter PARK
-    data_park = _call_list(topic="PARK")
-    assert data_park["topic_filter"] == "PARK"
-    assert all(g["topic_hint"] == "PARK" for g in data_park["gaps"])
-    assert "L-F1F2F3" not in [g["gap_id"] for g in data_park["gaps"]]
+    # Default: city only, the not_city gap is not shown
+    data_city = _call_list()
+    assert all(g["category"] == "city" for g in data_city["gaps"])
+    assert "L-F1F2F3" not in [g["gap_id"] for g in data_city["gaps"]]
+    assert "U-006" not in [g["gap_id"] for g in data_city["gaps"]]
 
-    # Filter LEISURE
-    data_leisure = _call_list(topic="LEISURE")
-    assert data_leisure["topic_filter"] == "LEISURE"
-    assert all(g["topic_hint"] == "LEISURE" for g in data_leisure["gaps"])
-    assert "L-F1F2F3" in [g["gap_id"] for g in data_leisure["gaps"]]
+    # not_city: the live gap and the baseline examples
+    data_other = _call_list(category="not_city")
+    ids = [g["gap_id"] for g in data_other["gaps"]]
+    assert all(g["category"] == "not_city" for g in data_other["gaps"])
+    assert {"L-F1F2F3", "U-006", "U-007"} <= set(ids)
 
-    # Unknown topic
-    data_unknown = _call_list(topic="INVALID")
+    # Unknown category
+    data_unknown = _call_list(category="INVALID")
     assert data_unknown["status"] == "error"
-    assert data_unknown["error_code"] == "UNKNOWN_TOPIC"
-
+    assert data_unknown["error_code"] == "UNKNOWN_CATEGORY"
 
 def test_list_unanswered_questions_sort_and_limit_10(monkeypatch):
     # Create 8 live gaps each asked 10 times to push baseline items down
@@ -337,7 +340,7 @@ def test_list_unanswered_questions_sort_and_limit_10(monkeypatch):
         for s in range(10):
             ts = WHEN + timedelta(seconds=s)
             tokens = [f"sana{chr(97+i)}", "roskis"]
-            files.append(codec.encode_gap("WASTE", "fi", tokens, key, ts))
+            files.append(codec.encode_gap("city", "fi", tokens, key, ts))
 
     fake = CustomStoreWxo(files=files)
     _mock_store_env(monkeypatch, fake)
@@ -357,9 +360,9 @@ def test_list_unanswered_questions_resolved_gap_hidden(monkeypatch):
     # Resolve U-002 and a live gap L-A1B2C3
     live_key = "a1b2c3"
     files = [
-        codec.encode_gap("PARK", "en", ["parking", "permit"], live_key, WHEN),
-        codec.encode_res("U-002", "QA-LEISURE-005", 1),
-        codec.encode_res("L-A1B2C3", "QA-PARK-006", 1),
+        codec.encode_gap("city", "en", ["parking", "permit"], live_key, WHEN),
+        codec.encode_res("U-002", "QA-005", 1),
+        codec.encode_res("L-A1B2C3", "QA-006", 1),
     ]
     fake = CustomStoreWxo(files=files)
     _mock_store_env(monkeypatch, fake)
@@ -369,3 +372,188 @@ def test_list_unanswered_questions_resolved_gap_hidden(monkeypatch):
     assert "U-002" not in gap_ids
     assert "L-A1B2C3" not in gap_ids
     assert "U-001" in gap_ids
+
+
+def test_list_unanswered_questions_all_category_sections(monkeypatch):
+    fake = CustomStoreWxo()
+    _mock_store_env(monkeypatch, fake)
+
+    data = _call_list(category="all")
+    assert data["status"] == "found"
+    assert data["category_filter"] == "all"
+    assert "city_gaps" in data
+    assert "not_city_gaps" in data
+    assert "gaps" in data
+    assert data["total"] == len(data["gaps"])
+    assert len(data["gaps"]) == len(data["city_gaps"]) + len(data["not_city_gaps"])
+    assert all(g["category"] == "city" for g in data["city_gaps"])
+    assert all(g["category"] == "not_city" for g in data["not_city_gaps"])
+
+
+# ---------------------------------------------------------------------------
+# Management tool: cqa_manage_unanswered_question
+# ---------------------------------------------------------------------------
+def test_manage_dismiss_baseline_gap(monkeypatch):
+    fake = CustomStoreWxo()
+    _mock_store_env(monkeypatch, fake)
+
+    data = _call_manage(gap_id="U-001", action="dismiss")
+    assert data["status"] == "ok"
+    assert data["done"] is True
+    assert data["gap_id"] == "U-001"
+    assert data["action"] == "dismiss"
+    assert data["already_done"] is False
+
+    # Check that U-001 is now hidden from the list
+    list_data = _call_list()
+    assert "U-001" not in [g["gap_id"] for g in list_data["gaps"]]
+
+
+def test_manage_dismiss_idempotent(monkeypatch):
+    fake = CustomStoreWxo()
+    _mock_store_env(monkeypatch, fake)
+
+    first = _call_manage(gap_id="U-001", action="dismiss")
+    assert first["done"] is True and first["already_done"] is False
+
+    second = _call_manage(gap_id="U-001", action="dismiss")
+    assert second["done"] is True and second["already_done"] is True
+
+
+def test_manage_promote_baseline_gap(monkeypatch):
+    fake = CustomStoreWxo()
+    _mock_store_env(monkeypatch, fake)
+
+    # U-006 is baseline not_city
+    data = _call_manage(gap_id="U-006", action="promote")
+    assert data["status"] == "ok"
+    assert data["done"] is True
+    assert data["gap_id"] == "U-006"
+    assert data["action"] == "promote"
+    assert data["already_done"] is False
+
+    # Now U-006 appears in city list and not in not_city list
+    city_list = _call_list(category="city")
+    city_ids = [g["gap_id"] for g in city_list["gaps"]]
+    assert "U-006" in city_ids
+    u006 = next(g for g in city_list["gaps"] if g["gap_id"] == "U-006")
+    assert u006["category"] == "city"
+
+    not_city_list = _call_list(category="not_city")
+    assert "U-006" not in [g["gap_id"] for g in not_city_list["gaps"]]
+
+
+def test_manage_promote_idempotent(monkeypatch):
+    fake = CustomStoreWxo()
+    _mock_store_env(monkeypatch, fake)
+
+    first = _call_manage(gap_id="U-006", action="promote")
+    assert first["done"] is True and first["already_done"] is False
+
+    second = _call_manage(gap_id="U-006", action="promote")
+    assert second["done"] is True and second["already_done"] is True
+
+
+def test_manage_promote_already_city(monkeypatch):
+    fake = CustomStoreWxo()
+    _mock_store_env(monkeypatch, fake)
+
+    # U-001 is already city
+    data = _call_manage(gap_id="U-001", action="promote")
+    assert data["status"] == "error"
+    assert data["done"] is False
+    assert data["error_code"] == "ALREADY_CITY"
+
+
+def test_manage_dismiss_and_promote_live_gap(monkeypatch):
+    key = "c1c2c3"
+    files = [
+        codec.encode_gap("not_city", "en", ["private", "taxi", "booking"], key, WHEN),
+    ]
+    fake = CustomStoreWxo(files=files)
+    _mock_store_env(monkeypatch, fake)
+
+    gap_id = "L-C1C2C3"
+
+    # Promote live gap
+    pro = _call_manage(gap_id=gap_id, action="promote")
+    assert pro["status"] == "ok" and pro["done"] is True
+
+    city_list = _call_list(category="city")
+    assert gap_id in [g["gap_id"] for g in city_list["gaps"]]
+
+    # Dismiss live gap
+    dis = _call_manage(gap_id=gap_id, action="dismiss")
+    assert dis["status"] == "ok" and dis["done"] is True
+
+    city_list_after = _call_list(category="city")
+    assert gap_id not in [g["gap_id"] for g in city_list_after["gaps"]]
+
+
+def test_manage_unknown_gap(monkeypatch):
+    fake = CustomStoreWxo()
+    _mock_store_env(monkeypatch, fake)
+
+    data = _call_manage(gap_id="U-999", action="dismiss")
+    assert data["status"] == "error"
+    assert data["done"] is False
+    assert data["error_code"] == "GAP_NOT_FOUND"
+
+
+def test_manage_invalid_action(monkeypatch):
+    fake = CustomStoreWxo()
+    _mock_store_env(monkeypatch, fake)
+
+    data = _call_manage(gap_id="U-001", action="delete")
+    assert data["status"] == "error"
+    assert data["done"] is False
+    assert data["error_code"] == "INVALID_ACTION"
+
+
+def test_manage_missing_connection(monkeypatch):
+    def _raise_missing(app_id):
+        raise RuntimeError("no conn")
+
+    monkeypatch.setattr(cqa.connections, "key_value", _raise_missing)
+
+    data = _call_manage(gap_id="U-001", action="dismiss")
+    assert data["status"] == "error"
+    assert data["done"] is False
+    assert data["error_code"] == "STORE_UNAVAILABLE"
+
+
+def test_manage_store_down(monkeypatch):
+    fake = CustomStoreWxo(put_status=500)
+    _mock_store_env(monkeypatch, fake)
+
+    data = _call_manage(gap_id="U-001", action="dismiss")
+    assert data["status"] == "error"
+    assert data["done"] is False
+    assert data["error_code"] == "WRITE_FAILED"
+
+
+def test_manage_on_resolved_or_dismissed_gap(monkeypatch):
+    files = [
+        codec.encode_res("U-002", "QA-013", 1),
+        codec.encode_dis("U-006", WHEN),
+    ]
+    fake = CustomStoreWxo(files=files)
+    _mock_store_env(monkeypatch, fake)
+
+    # Dismiss on resolved gap returns error
+    res = _call_manage(gap_id="U-002", action="dismiss")
+    assert res["status"] == "error"
+    assert res["done"] is False
+    assert res["error_code"] == "ALREADY_RESOLVED"
+
+    # Promote on dismissed gap returns error
+    dis = _call_manage(gap_id="U-006", action="promote")
+    assert dis["status"] == "error"
+    assert dis["done"] is False
+    assert dis["error_code"] == "ALREADY_DISMISSED"
+
+    # Dismiss on already dismissed gap returns already_done=True
+    dis2 = _call_manage(gap_id="U-006", action="dismiss")
+    assert dis2["status"] == "ok"
+    assert dis2["done"] is True
+    assert dis2["already_done"] is True

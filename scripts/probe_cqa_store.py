@@ -17,7 +17,7 @@ What it does:
    whether the status call lists it and under exactly the name sent, how many seconds it took to
    appear in the listing, and how many seconds until the index is 'ready' again (a ready state
    is only trusted after a 'rebuilding' state was seen or 10 seconds have passed). Names:
-   ASCII of increasing length (60 to 255), the real record shapes (GAP/RES/HC/OFF) and
+   ASCII of increasing length (60 to 255), the real record shapes (GAP/RES/HC/DIS/PRO) and
    non-ASCII names (a-diaeresis, o-diaeresis, a-ring, Cyrillic).
 3. Writes two files back to back without waiting, to see whether a second write during a
    rebuild is accepted.
@@ -82,22 +82,26 @@ def probe_names(run: str) -> list[tuple[str, str]]:
         """`head` plus filler and '.txt', `size` characters in total."""
         return head + filler * max(1, size - len(head) - 4) + ".txt"
 
-    gap = storecodec.encode_gap("LEISURE", "en", ["fishing", "permit", "lake"], "a1b2c3", when)
-    res = storecodec.encode_res("U-002", "QA-LEISURE-005", 1)
-    hc = storecodec.encode_hc("HC-123456", "fi", "PARK", when)
+    gap = storecodec.encode_gap("city", "en", ["fishing", "permit", "lake"], "a1b2c3", when)
+    res = storecodec.encode_res("U-002", "QA-013", 1)
+    hc = storecodec.encode_hc("HC-123456", "fi", when)
+    dis = storecodec.encode_dis("U-002", when)
+    pro = storecodec.encode_pro("U-006", when)
     return [
         ("ascii short", f"{p}ascii.txt"),
         ("real GAP shape", p + gap),
         ("real RES shape", p + res),
         ("real HC shape", p + hc),
+        ("real DIS shape", p + dis),
+        ("real PRO shape", p + pro),
         ("ascii 60 chars", pad(p + "len60-", 60)),
         ("ascii 100 chars", pad(p + "len100-", 100)),
         ("ascii 140 chars", pad(p + "len140-", 140)),
         ("ascii 200 chars", pad(p + "len200-", 200)),
         ("ascii 255 chars", pad(p + "len255-", 255)),
-        ("a/o diaeresis, a ring", f"{p}GAP_PARK_fi_j\u00e4lkeen-\u00e4\u00f6-\u00e5ke.txt"),
+        ("a/o diaeresis, a ring", f"{p}GAP_CITY_fi_j\u00e4lkeen-\u00e4\u00f6-\u00e5ke.txt"),
         ("cyrillic",
-         f"{p}GAP_BUILD_ru_\u043a\u0430\u043a-\u043f\u043e\u043b\u0443\u0447\u0438\u0442\u044c.txt"),
+         f"{p}GAP_NOTCITY_ru_\u043a\u0430\u043a-\u043f\u043e\u043b\u0443\u0447\u0438\u0442\u044c.txt"),
         ("non-ascii long (a-diaeresis)", pad(p + "\u00e4-", 50, "\u00e4")),
         ("cyrillic long", pad(p + "\u0436-", 70, "\u0436")),
     ]

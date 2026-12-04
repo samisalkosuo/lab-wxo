@@ -1,9 +1,8 @@
-Tunnus: QA-DAYCARE-001
+Tunnus: QA-009
 Versio: 1
 Korvaa: -
 Tila: voimassa
 Voimassa alkaen: 2025-01-01
-Aihe: DAYCARE - Varhaiskasvatus (Early childhood education)
 Vastuuhenkilö: Helena Koskinen (O-103), Varhaiskasvatus
 Kysymys: Miten haen lapselleni päiväkotipaikkaa?
 Vastaavat kysymykset: Päiväkotihakemus; Varhaiskasvatuspaikan hakeminen; Hoitopaikan hakeminen

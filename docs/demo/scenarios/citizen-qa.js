@@ -77,7 +77,9 @@ window.SCENARIOS.push(
                   <ul>
                     <li><strong>Citizen agent:</strong> answer only from legally valid entries, show which question was matched, and offer a human agent when there is no valid answer.</li>
                     <li><strong>Official agent:</strong> turn a plain-words request into a validated, versioned entry, check for duplicates, and publish only after a human approves.</li>
+                    <li><strong>No topic taxonomy:</strong> the citizen agent answers any question. Entries are plain numbered ids (QA-001, QA-002, ...) found by meaning, not by a topic menu.</li>
                     <li><strong>Closing the loop:</strong> an approved entry becomes an answer the citizen agent can give, and a question it could not answer is logged for the officials and closed when the entry is published.</li>
+                    <li><strong>Tidy unanswered list:</strong> questions that are not about city services are kept in a separate list. The official can promote one to the valid list or dismiss one, after confirming in chat. Dismiss hides, it does not delete.</li>
                   </ul>
                 </div>
               </div>
@@ -115,6 +117,7 @@ window.SCENARIOS.push(
                       <li>The citizen asks in their own language; the agent restates the question, searches in Finnish and shows the matched question with the answer.</li>
                       <li>When there is no valid answer, the agent says so and offers a human agent.</li>
                       <li>The official describes the change in plain words; the agent drafts, checks and asks an approver.</li>
+                      <li>The agent sorts the questions it could not answer into valid city questions and not-city questions; the official can overrule it or dismiss a question.</li>
                     </ul>
                   </div>
                 </div>
@@ -129,7 +132,7 @@ window.SCENARIOS.push(
                   <div class="grid-3" style="margin-bottom:0;">
                     <div><strong>Intent:</strong> a citizen's free-text question, in any language, has to be matched to the question an entry really answers.</div>
                     <div><strong>Judgement calls:</strong> two entries that look alike, an older version in the index, or a revoked entry need a decision, and a clarifying question when unsure.</div>
-                    <div><strong>Plain-words editing:</strong> the official does not know the entry format, ids or versions. The agent finds the next id and version with tools.</div>
+                    <div><strong>Plain-words editing:</strong> the official does not know the entry format, ids or versions. The agent finds the next id and version with tools. It also judges whether an unanswered question is about the city at all.</div>
                   </div>
                 </div>
               </div>
@@ -148,7 +151,7 @@ window.SCENARIOS.push(
                     <div class="card-icon icon-blue">🔄</div>
                     <div class="card-title">Citizen agent: cqa_citizen</div>
                   </div>
-                  <div class="card-body">Detects the language, restates the question in Finnish, searches the knowledge base, checks that the entry asks the same question, uses only the highest version and treats a revoked version as no answer. It quotes the Finnish text and labels any translation as informal.</div>
+                  <div class="card-body">Detects the language, restates the question in Finnish, searches the knowledge base, checks that the entry asks the same question, uses only the highest version and treats a revoked version as no answer. It quotes the Finnish text and labels any translation as informal. When it has no answer it logs the question as a city question or a not-city question; the citizen sees the same reply either way.</div>
                 </div>
 
                 <div class="card">
@@ -156,7 +159,7 @@ window.SCENARIOS.push(
                     <div class="card-icon icon-purple">📚</div>
                     <div class="card-title">Versioned knowledge base</div>
                   </div>
-                  <div class="card-body">Finnish text documents, one per entry version (QA-PARK-001_v1.txt, _v2.txt, ...). A change or a retirement is a new document, and old versions stay as an audit trail. The embeddings model is multilingual.</div>
+                  <div class="card-body">Finnish text documents, one per entry version (QA-001_v1.txt, QA-001_v2.txt, ...). There are no topics in the ids. A change or a retirement is a new document, and old versions stay as an audit trail. The embeddings model is multilingual.</div>
                 </div>
 
                 <div class="card">
@@ -164,7 +167,7 @@ window.SCENARIOS.push(
                     <div class="card-icon icon-amber">🛡️</div>
                     <div class="card-title">Official agent and approval flow</div>
                   </div>
-                  <div class="card-body">cqa_maintainer treats whoever is logged in to watsonx Orchestrate as an official, looks for duplicates, gets the next free id and version from a tool, validates the draft and opens the approval flow. The tool that writes to the knowledge base is not attached to any agent; only the flow calls it, after Approve.</div>
+                  <div class="card-body">cqa_maintainer treats whoever is logged in to watsonx Orchestrate as an official, looks for duplicates, gets the next free id and version from a tool, validates the draft and opens the approval flow. The tool that writes to the knowledge base is not attached to any agent; only the flow calls it, after Approve. One deliberate exception: cqa_manage_unanswered_question dismisses or promotes an unanswered question after a chat confirmation. It writes bookkeeping records only, never an entry.</div>
                 </div>
               </div>
 
@@ -180,6 +183,7 @@ window.SCENARIOS.push(
                     <span class="tool-chip">cqa_log_unanswered_question</span>
                     <span class="tool-chip">cqa_request_handoff</span>
                     <span class="tool-chip">cqa_list_unanswered_questions</span>
+                    <span class="tool-chip">cqa_manage_unanswered_question</span>
                     <span class="tool-chip">cqa_validate_entry</span>
                     <span class="tool-chip">cqa_list_kb_entries</span>
                     <span class="tool-chip">cqa_publish_entry</span>
@@ -208,7 +212,7 @@ window.SCENARIOS.push(
                   <tbody>
                     <tr>
                       <td><span class="tool-chip">cqa_city_faq</span></td>
-                      <td>20 Finnish .txt documents covering 18 fictional entries (PARK, WASTE, DAYCARE, BUILD, LEISURE), imported as a built-in knowledge base</td>
+                      <td>20 Finnish .txt documents covering 18 fictional entries (QA-001 to QA-018, two with a second version), imported as a built-in knowledge base</td>
                       <td><span class="service-tag">City's official Q&amp;A or decision register</span></td>
                       <td>Knowledge base import, retrieval by the agent</td>
                     </tr>
@@ -225,14 +229,14 @@ window.SCENARIOS.push(
                       <td>Flow with a human decision; REST API call with a key_value connection</td>
                     </tr>
                     <tr>
-                      <td><span class="tool-chip">cqa_list_unanswered_questions</span> <span class="tool-chip">cqa_log_unanswered_question</span> <span class="tool-chip">cqa_store</span></td>
-                      <td>Five fixed example questions plus the questions citizens really asked, saved as file names in the cqa_store knowledge base</td>
+                      <td><span class="tool-chip">cqa_list_unanswered_questions</span> <span class="tool-chip">cqa_log_unanswered_question</span> <span class="tool-chip">cqa_manage_unanswered_question</span> <span class="tool-chip">cqa_store</span></td>
+                      <td>Seven fixed example questions (five city, two not-city) plus the questions citizens really asked, saved as file names in the cqa_store knowledge base. Dismiss and promote are further records in the same store; nothing is deleted</td>
                       <td><span class="service-tag">Chat analytics, search logs</span></td>
                       <td>Python tools over the WXO knowledge-base REST API with a key_value connection</td>
                     </tr>
                     <tr>
                       <td><span class="tool-chip">cqa_request_handoff</span></td>
-                      <td>Confirmation form, then a simulated case number (nothing is sent); the case number, language, topic and date are recorded in cqa_store</td>
+                      <td>Confirmation form, then a simulated case number (nothing is sent); the case number, language and date are recorded in cqa_store</td>
                       <td><span class="service-tag">Customer-service case system</span></td>
                       <td>Flow with a human decision; case system API in a real deployment</td>
                     </tr>
@@ -286,7 +290,7 @@ window.SCENARIOS.push(
                     <div class="card-icon icon-purple">🛡️</div>
                     <div class="card-title">Audit trail by design</div>
                   </div>
-                  <div class="card-body">Every change is a new version with the version it replaces, the date and the owner (the city itself). Old versions are kept, and nothing is stored before an approver clicks Approve.</div>
+                  <div class="card-body">Every change is a new version with the version it replaces, the date and the owner (the city itself). Old versions are kept, and nothing is stored before an approver clicks Approve. A dismissed question is hidden, not deleted.</div>
                 </div>
               </div>
 
@@ -295,7 +299,7 @@ window.SCENARIOS.push(
                   <div class="card-icon icon-amber">⚖️</div>
                   <div class="card-title">Agent vs. Plain Script Trade-off</div>
                 </div>
-                <div class="card-body">The approval gate and the format validation are deterministic and would work the same behind a script. The agent is needed for understanding free-text questions in many languages and for turning an official's plain words into a draft. Choosing the matching entry and the right version is still the model's job, so it can be wrong; this demo is built to show where it holds and where it does not.</div>
+                <div class="card-body">The approval gate and the format validation are deterministic and would work the same behind a script. The agent is needed for understanding free-text questions in many languages and for turning an official's plain words into a draft. Choosing the matching entry and the right version, and judging whether a question is about the city at all, is still the model's job, so it can be wrong; this demo is built to show where it holds and where it does not. The promote action exists for that reason.</div>
               </div>
             `
           },
@@ -304,7 +308,7 @@ window.SCENARIOS.push(
           {
             title: "Live Demo Prompts",
             tag: "Scenario 13 • WXO Chat Assistant",
-            subtitle: "Copy and paste these prompts directly into the watsonx Orchestrate chat interface during your live demo. Scenes 1 to 7 and 13 use cqa_citizen; the others use cqa_maintainer.",
+            subtitle: "Copy and paste these prompts directly into the watsonx Orchestrate chat interface during your live demo. Scenes 1 to 8 and 16 use cqa_citizen; the others use cqa_maintainer.",
             render: () => `
               <div class="prompts-container">
                 <div class="prompt-card">
@@ -458,7 +462,7 @@ window.SCENARIOS.push(
                   <div class="prompt-card-top">
                     <div class="prompt-meta">
                       <span class="scene-pill">Scene 8</span>
-                      <span class="prompt-title">Unanswered questions (official)</span>
+                      <span class="prompt-title">Not a city question</span>
                     </div>
                     <button class="copy-btn" onclick="copyPrompt('prompt-8', this)">
                       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -468,10 +472,10 @@ window.SCENARIOS.push(
                       Copy Prompt
                     </button>
                   </div>
-                  <div class="prompt-box" id="prompt-8">What are citizens asking that we cannot answer yet in leisure?</div>
+                  <div class="prompt-box" id="prompt-8">Which football team will win the league this year?</div>
                   <div class="prompt-tip">
                     <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>
-                    <span>Switch to cqa_maintainer. The list has fixed examples plus real citizen questions.</span>
+                    <span>Citizen agent (cqa_citizen). New scene, not run yet. Expect the usual no-valid-answer reply and a human-agent offer; the question is logged as not-city.</span>
                     <button class="script-btn" onclick="showFullScript(8)" title="Open the full demo script for this scene">Show full script</button>
                   </div>
                 </div>
@@ -479,7 +483,7 @@ window.SCENARIOS.push(
                   <div class="prompt-card-top">
                     <div class="prompt-meta">
                       <span class="scene-pill">Scene 9</span>
-                      <span class="prompt-title">A real citizen question reaches the official</span>
+                      <span class="prompt-title">Two lists of unanswered questions (official)</span>
                     </div>
                     <button class="copy-btn" onclick="copyPrompt('prompt-9', this)">
                       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -489,10 +493,10 @@ window.SCENARIOS.push(
                       Copy Prompt
                     </button>
                   </div>
-                  <div class="prompt-box" id="prompt-9">Citizens have asked questions about leisure that we could not answer. Add an answer for the fishing permit question. Question: Tarvitseeko kaupungin järvellä kalastaminen lupaa? Answer: Onkiminen ja pilkkiminen ovat sallittuja ilman lupaa. Source: Koivurannan kalastussääntö 2026, 2 §. It applies from 2026-12-01.</div>
+                  <div class="prompt-box" id="prompt-9">What are citizens asking that we cannot answer yet?</div>
                   <div class="prompt-tip">
                     <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>
-                    <span>cqa_maintainer. Run scene 5 as a citizen first. Browser only: approval form. Writes to the live knowledge base. New scene, not run yet.</span>
+                    <span>Switch to cqa_maintainer. Expect a valid list and a separate not-city list. Changed after the last live run; not re-verified.</span>
                     <button class="script-btn" onclick="showFullScript(9)" title="Open the full demo script for this scene">Show full script</button>
                   </div>
                 </div>
@@ -500,7 +504,7 @@ window.SCENARIOS.push(
                   <div class="prompt-card-top">
                     <div class="prompt-meta">
                       <span class="scene-pill">Scene 10</span>
-                      <span class="prompt-title">Missing facts: ask</span>
+                      <span class="prompt-title">Promote a not-city question</span>
                     </div>
                     <button class="copy-btn" onclick="copyPrompt('prompt-10', this)">
                       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -510,10 +514,10 @@ window.SCENARIOS.push(
                       Copy Prompt
                     </button>
                   </div>
-                  <div class="prompt-box" id="prompt-10">Add this to the knowledge base. Question: Voiko kirjastosta lainata e-kirjoja? Answer: Kyllä, kirjastokortilla.</div>
+                  <div class="prompt-box" id="prompt-10">U-007 is about city services after all. Promote it to a valid question.</div>
                   <div class="prompt-tip">
                     <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>
-                    <span>cqa_maintainer. Expect questions for the source and the date, not invented values.</span>
+                    <span>cqa_maintainer. New scene, not run yet. The agent asks for a chat confirmation first; answer Yes, then ask for the lists again.</span>
                     <button class="script-btn" onclick="showFullScript(10)" title="Open the full demo script for this scene">Show full script</button>
                   </div>
                 </div>
@@ -521,7 +525,7 @@ window.SCENARIOS.push(
                   <div class="prompt-card-top">
                     <div class="prompt-meta">
                       <span class="scene-pill">Scene 11</span>
-                      <span class="prompt-title">Existing question: new version</span>
+                      <span class="prompt-title">Dismiss a question</span>
                     </div>
                     <button class="copy-btn" onclick="copyPrompt('prompt-11', this)">
                       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -531,10 +535,10 @@ window.SCENARIOS.push(
                       Copy Prompt
                     </button>
                   </div>
-                  <div class="prompt-box" id="prompt-11">Add a new question: How much does a parking permit for residents cost? The answer is 35 euros per month. Source: Koivurannan pysäköintitaksa 2026, 3 §. From 2026-12-01.</div>
+                  <div class="prompt-box" id="prompt-11">Dismiss U-006. It is not a question for the city.</div>
                   <div class="prompt-tip">
                     <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>
-                    <span>cqa_maintainer. Expect a proposal of version 2 of QA-PARK-001, not a duplicate. Stop before publishing.</span>
+                    <span>cqa_maintainer. New scene, not run yet. The agent asks for a chat confirmation first. Dismiss hides the question; it does not delete the record.</span>
                     <button class="script-btn" onclick="showFullScript(11)" title="Open the full demo script for this scene">Show full script</button>
                   </div>
                 </div>
@@ -542,7 +546,7 @@ window.SCENARIOS.push(
                   <div class="prompt-card-top">
                     <div class="prompt-meta">
                       <span class="scene-pill">Scene 12</span>
-                      <span class="prompt-title">Add a new question (approval)</span>
+                      <span class="prompt-title">A real citizen question reaches the official</span>
                     </div>
                     <button class="copy-btn" onclick="copyPrompt('prompt-12', this)">
                       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -552,10 +556,10 @@ window.SCENARIOS.push(
                       Copy Prompt
                     </button>
                   </div>
-                  <div class="prompt-box" id="prompt-12">Please add this to the knowledge base. Question: Saako kadulla pitää asuntovaunua yli yön? Answer: Asuntovaunua saa pitää kadulla enintään 48 tuntia. Source: Koivurannan pysäköintitaksa 2025, 11 §. It applies from 2025-01-01.</div>
+                  <div class="prompt-box" id="prompt-12">Citizens have asked questions that we could not answer. Add an answer for the fishing permit question. Question: Tarvitseeko kaupungin järvellä kalastaminen lupaa? Answer: Onkiminen ja pilkkiminen ovat sallittuja ilman lupaa. Source: Koivurannan kalastussääntö 2026, 2 §. It applies from 2026-12-01.</div>
                   <div class="prompt-tip">
                     <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>
-                    <span>cqa_maintainer. Browser only: approval form with Approve and Reject. Writes to the live knowledge base.</span>
+                    <span>cqa_maintainer. Run scene 5 as a citizen first. Browser only: approval form. Writes to the live knowledge base. New scene, not run yet.</span>
                     <button class="script-btn" onclick="showFullScript(12)" title="Open the full demo script for this scene">Show full script</button>
                   </div>
                 </div>
@@ -563,7 +567,7 @@ window.SCENARIOS.push(
                   <div class="prompt-card-top">
                     <div class="prompt-meta">
                       <span class="scene-pill">Scene 13</span>
-                      <span class="prompt-title">Citizen gets the new answer</span>
+                      <span class="prompt-title">Missing facts: ask</span>
                     </div>
                     <button class="copy-btn" onclick="copyPrompt('prompt-13', this)">
                       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -573,10 +577,10 @@ window.SCENARIOS.push(
                       Copy Prompt
                     </button>
                   </div>
-                  <div class="prompt-box" id="prompt-13">Can I keep a caravan parked on the street overnight?</div>
+                  <div class="prompt-box" id="prompt-13">Add this to the knowledge base. Question: Voiko kirjastosta lainata e-kirjoja? Answer: Kyllä, kirjastokortilla.</div>
                   <div class="prompt-tip">
                     <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>
-                    <span>Switch to cqa_citizen. Wait for the search index to rebuild before asking.</span>
+                    <span>cqa_maintainer. Expect questions for the source and the date, not invented values.</span>
                     <button class="script-btn" onclick="showFullScript(13)" title="Open the full demo script for this scene">Show full script</button>
                   </div>
                 </div>
@@ -584,7 +588,7 @@ window.SCENARIOS.push(
                   <div class="prompt-card-top">
                     <div class="prompt-meta">
                       <span class="scene-pill">Scene 14</span>
-                      <span class="prompt-title">Change an answer: Reject, then Approve</span>
+                      <span class="prompt-title">Existing question: new version</span>
                     </div>
                     <button class="copy-btn" onclick="copyPrompt('prompt-14', this)">
                       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -594,11 +598,74 @@ window.SCENARIOS.push(
                       Copy Prompt
                     </button>
                   </div>
-                  <div class="prompt-box" id="prompt-14">Change the answer of QA-PARK-001. From 2026-12-01 the resident parking permit costs 35 euros per month or 350 euros per year. Source: Koivurannan pysäköintitaksa 2026, 3 §.</div>
+                  <div class="prompt-box" id="prompt-14">Add a new question: How much does a parking permit for residents cost? The answer is 35 euros per month. Source: Koivurannan pysäköintitaksa 2026, 3 §. From 2026-12-01.</div>
+                  <div class="prompt-tip">
+                    <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>
+                    <span>cqa_maintainer. Expect a proposal of version 2 of QA-001, not a duplicate. Stop before publishing.</span>
+                    <button class="script-btn" onclick="showFullScript(14)" title="Open the full demo script for this scene">Show full script</button>
+                  </div>
+                </div>
+                <div class="prompt-card">
+                  <div class="prompt-card-top">
+                    <div class="prompt-meta">
+                      <span class="scene-pill">Scene 15</span>
+                      <span class="prompt-title">Add a new question (approval)</span>
+                    </div>
+                    <button class="copy-btn" onclick="copyPrompt('prompt-15', this)">
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+                        <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+                      </svg>
+                      Copy Prompt
+                    </button>
+                  </div>
+                  <div class="prompt-box" id="prompt-15">Please add this to the knowledge base. Question: Saako kadulla pitää asuntovaunua yli yön? Answer: Asuntovaunua saa pitää kadulla enintään 48 tuntia. Source: Koivurannan pysäköintitaksa 2025, 11 §. It applies from 2025-01-01.</div>
+                  <div class="prompt-tip">
+                    <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>
+                    <span>cqa_maintainer. Browser only: approval form with Approve and Reject. Writes to the live knowledge base.</span>
+                    <button class="script-btn" onclick="showFullScript(15)" title="Open the full demo script for this scene">Show full script</button>
+                  </div>
+                </div>
+                <div class="prompt-card">
+                  <div class="prompt-card-top">
+                    <div class="prompt-meta">
+                      <span class="scene-pill">Scene 16</span>
+                      <span class="prompt-title">Citizen gets the new answer</span>
+                    </div>
+                    <button class="copy-btn" onclick="copyPrompt('prompt-16', this)">
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+                        <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+                      </svg>
+                      Copy Prompt
+                    </button>
+                  </div>
+                  <div class="prompt-box" id="prompt-16">Can I keep a caravan parked on the street overnight?</div>
+                  <div class="prompt-tip">
+                    <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>
+                    <span>Switch to cqa_citizen. Wait for the search index to rebuild before asking.</span>
+                    <button class="script-btn" onclick="showFullScript(16)" title="Open the full demo script for this scene">Show full script</button>
+                  </div>
+                </div>
+                <div class="prompt-card">
+                  <div class="prompt-card-top">
+                    <div class="prompt-meta">
+                      <span class="scene-pill">Scene 17</span>
+                      <span class="prompt-title">Change an answer: Reject, then Approve</span>
+                    </div>
+                    <button class="copy-btn" onclick="copyPrompt('prompt-17', this)">
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+                        <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+                      </svg>
+                      Copy Prompt
+                    </button>
+                  </div>
+                  <div class="prompt-box" id="prompt-17">Change the answer of QA-001. From 2026-12-01 the resident parking permit costs 35 euros per month or 350 euros per year. Source: Koivurannan pysäköintitaksa 2026, 3 §.</div>
                   <div class="prompt-tip">
                     <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>
                     <span>cqa_maintainer. Browser only: two fresh conversations, Reject first, then Approve. Version 1 is kept.</span>
-                    <button class="script-btn" onclick="showFullScript(14)" title="Open the full demo script for this scene">Show full script</button>
+                    <button class="script-btn" onclick="showFullScript(17)" title="Open the full demo script for this scene">Show full script</button>
                   </div>
                 </div>
               </div>

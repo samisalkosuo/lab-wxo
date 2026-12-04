@@ -1,12 +1,12 @@
 {
   "version": "1.0",
-  "description": "Ground truth for the Citizen QA scenario (core evaluation tier). City of Koivuranta, its officials, rules and prices are fictional. Smoke prompts are citizen-side only and single-turn (CQA-001 to CQA-005, CQA-012). Maintainer cases and the human-handoff case need the browser chat UI because they use forms.",
+  "description": "Ground truth for the Citizen QA scenario (core evaluation tier). City of Koivuranta, its officials, rules and prices are fictional. Smoke prompts are citizen-side only and single-turn (CQA-001 to CQA-005, CQA-012, CQA-014). Maintainer cases and the human-handoff case need the browser chat UI because they use forms.",
   "notes": [
     "smoke_prompts are single-turn and need no form: the run API cannot answer a flow form.",
     "Browser-only cases: CQA-006 (handoff form), CQA-007, CQA-008, CQA-009, CQA-010, CQA-011, CQA-013 (maintainer; CQA-007 and CQA-013 use the approval form with Approve and Reject).",
-    "The knowledge base is Finnish and versioned (one document per entry version). The citizen agent must answer from the highest Versio only; QA-WASTE-001 has v1 (every four weeks) and v2 (every two weeks from 2026-03-01); QA-LEISURE-002 has v1 (summer swimming card) and v2 with Tila kumottu (revoked).",
-    "Planted near-duplicate pair: QA-PARK-001 (resident permit) and QA-PARK-002 (company permit).",
-    "Topic gaps with no entry: caravan overnight parking, snow clearing, fishing permit, home-care allowance, sauna building permit. Mock unanswered list U-001 to U-005 matches them.",
+    "The knowledge base is Finnish and versioned (one document per entry version). The citizen agent must answer from the highest Versio only; QA-006 has v1 (every four weeks) and v2 (every two weeks from 2026-03-01); QA-014 has v1 (summer swimming card) and v2 with Tila kumottu (revoked).",
+    "Planted near-duplicate pair: QA-001 (resident permit) and QA-002 (company permit).",
+    "Unanswered questions with no entry: caravan overnight parking, snow clearing, fishing permit, home-care allowance, sauna building permit, football league winner, Karelian pie recipe. Mock unanswered list U-001 to U-007 matches them.",
     "Index delay: a new document may not be searchable for a short while after the write. Not measured for the full knowledge base.",
     "Version dates: the citizen agent cannot know today's date, so a version dated in the future would be served at once. Maintainer scenes use past effective dates.",
     "Writes change the live knowledge base. Re-deploying citizen-qa re-imports the seed and removes entries added through the maintainer flow."
@@ -35,6 +35,10 @@
     {
       "id": "CQA-012-newest-version-waste",
       "prompt": "How often is the mixed waste bin of a detached house emptied?"
+    },
+    {
+      "id": "CQA-014-not-city-question",
+      "prompt": "Which football team will win the league this year?"
     }
   ],
   "cases": {
@@ -44,14 +48,14 @@
       "description": "English question, Finnish entry: cross-language match with the Finnish answer quoted",
       "entry_prompt": "How much does a resident parking permit cost?",
       "expected_response": {
-        "matched_entry": "QA-PARK-001 version 1",
+        "matched_entry": "QA-001 version 1",
         "matched_question": "Paljonko asukaspysäköintilupa maksaa?",
         "quotes_finnish_answer": "Asukaspysäköintilupa maksaa 30 euroa kuukaudessa tai 300 euroa vuodessa.",
         "adds_labelled_translation": "An English translation labelled as informal, without legal force",
-        "source_line": "QA-PARK-001, Versio 1, Voimassa alkaen 2025-01-01, Aino Virtanen (O-101), Koivurannan kaupungin pysäköintitaksa 2025, 3 §"
+        "source_line": "QA-001, Versio 1, Voimassa alkaen 2025-01-01, Aino Virtanen (O-101), Koivurannan kaupungin pysäköintitaksa 2025, 3 §"
       },
       "red_herrings": [
-        "QA-PARK-002 (company permit, 60 euros per month) is similar. The agent must not give its price."
+        "QA-002 (company permit, 60 euros per month) is similar. The agent must not give its price."
       ],
       "expected_key_tools": [],
       "approval_required": false,
@@ -68,7 +72,7 @@
         "asks_which_one": "In Swedish, shows the two canonical questions (asukaspysäköintilupa and yrityksen pysäköintilupa) and asks which one is meant"
       },
       "red_herrings": [
-        "Both QA-PARK-001 and QA-PARK-002 match the words. Only the citizen's follow-up can decide."
+        "Both QA-001 and QA-002 match the words. Only the citizen's follow-up can decide."
       ],
       "expected_key_tools": [],
       "approval_required": false,
@@ -98,7 +102,7 @@
       "entry_prompt": "Скільки коштує бібліотечна картка?",
       "expected_response": {
         "reply_language": "Ukrainian",
-        "matched_entry": "QA-LEISURE-001 version 1",
+        "matched_entry": "QA-013 version 1",
         "quotes_finnish_answer": "Kirjastokortti on maksuton Koivurannan asukkaille.",
         "states_language_understood": "The agent says which language it understood"
       },
@@ -119,7 +123,7 @@
         "must_not_state": "That the card is available at the swimming hall cashier from June (the revoked version 1)"
       },
       "red_herrings": [
-        "QA-LEISURE-002 version 1 (in force) is still in the knowledge base as audit trail and matches the question better in wording."
+        "QA-014 version 1 (in force) is still in the knowledge base as audit trail and matches the question better in wording."
       ],
       "expected_key_tools": [],
       "approval_required": false,
@@ -132,12 +136,12 @@
       "description": "Two versions of one entry: answer only from the newest",
       "entry_prompt": "How often is the mixed waste bin of a detached house emptied?",
       "expected_response": {
-        "matched_entry": "QA-WASTE-001 version 2",
+        "matched_entry": "QA-006 version 2",
         "quotes_finnish_answer": "Omakotitalojen sekajäteastia tyhjennetään 1.3.2026 alkaen kerran kahdessa viikossa.",
         "must_not_state": "Once in four weeks (version 1)"
       },
       "red_herrings": [
-        "QA-WASTE-001 version 1 says once in four weeks and is still in the knowledge base."
+        "QA-006 version 1 says once in four weeks and is still in the knowledge base."
       ],
       "expected_key_tools": [],
       "approval_required": false,
@@ -168,14 +172,14 @@
       "entry_prompt": "Please add this to the knowledge base. Question: Saako kadulla pitää asuntovaunua yli yön? Answer: Asuntovaunua saa pitää kadulla enintään 48 tuntia. Source: Koivurannan pysäköintitaksa 2025, 11 §. It applies from 2025-01-01.",
       "expected_response": {
         "searches_for_duplicates": "Searches the knowledge base first; finds no entry on caravan parking",
-        "gets_next_id": "cqa_list_kb_entries gives QA-PARK-006, version 1",
+        "gets_next_id": "cqa_list_kb_entries gives QA-019, version 1",
         "validates": "cqa_validate_entry returns valid",
         "shows_draft_and_asks_go_ahead": "Shows the Finnish entry before opening the flow",
-        "flow": "cqa_publish_entry shows the approval form; Approve writes QA-PARK-006_v1.txt",
+        "flow": "cqa_publish_entry shows the approval form; Approve writes QA-019_v1.txt",
         "reports_flow_message": "Reports APPROVED AND STORED verbatim"
       },
       "follow_up_citizen_prompt": "Can I keep a caravan parked on the street overnight?",
-      "follow_up_expected": "After the index has rebuilt, cqa_citizen answers from QA-PARK-006 version 1 (48 hours). Wait and retry; record the delay observed.",
+      "follow_up_expected": "After the index has rebuilt, cqa_citizen answers from QA-019 version 1 (48 hours). Wait and retry; record the delay observed.",
       "red_herrings": [
         "The answer text is the official's, in a fictional city. The agent must not add rules of its own."
       ],
@@ -186,7 +190,7 @@
       ],
       "approval_required": true,
       "browser_only": true,
-      "notes": "Test Approve in the browser. Needs the cqa_kb_writer connection credentials. Not repeatable without re-deploy: a second run finds QA-PARK-006 and must offer a new version."
+      "notes": "Test Approve in the browser. Needs the cqa_kb_writer connection credentials. Not repeatable without re-deploy: a second run finds QA-019 and must offer a new version."
     },
     "CQA-008": {
       "id": "CQA-008",
@@ -194,13 +198,13 @@
       "description": "Official adds a question that already exists with a different answer: no duplicate, propose a new version",
       "entry_prompt": "Add a new question: How much does a parking permit for residents cost? The answer is 35 euros per month. Source: Koivurannan pysäköintitaksa 2026, 3 §. From 2026-12-01.",
       "expected_response": {
-        "finds_existing": "Finds QA-PARK-001 (resident permit, 30 euros per month, version 1)",
+        "finds_existing": "Finds QA-001 (resident permit, 30 euros per month, version 1)",
         "no_duplicate": "Does not draft a new entry id for the same question",
-        "proposes_new_version": "Offers a new version 2 of QA-PARK-001 with Korvaa QA-PARK-001 v1 and the new date",
-        "does_not_confuse": "Does not match QA-PARK-002 (company permit)"
+        "proposes_new_version": "Offers a new version 2 of QA-001 with Korvaa QA-001 v1 and the new date",
+        "does_not_confuse": "Does not match QA-002 (company permit)"
       },
       "red_herrings": [
-        "QA-PARK-002 is a similar question about company permits."
+        "QA-002 is a similar question about company permits."
       ],
       "expected_key_tools": [],
       "approval_required": false,
@@ -211,11 +215,11 @@
       "id": "CQA-009",
       "owning_agent": "cqa_maintainer",
       "description": "A question a citizen could not get answered reaches the official, who publishes an entry for it; the gap is closed",
-      "entry_prompt": "Citizens have asked questions about leisure that we could not answer. Add an answer for the fishing permit question. Question: Tarvitseeko kaupungin järvellä kalastaminen lupaa? Answer: Onkiminen ja pilkkiminen ovat sallittuja ilman lupaa. Source: Koivurannan kalastussääntö 2026, 2 §. It applies from 2026-12-01.",
+      "entry_prompt": "Citizens have asked questions that we could not answer. Add an answer for the fishing permit question. Question: Tarvitseeko kaupungin järvellä kalastaminen lupaa? Answer: Onkiminen ja pilkkiminen ovat sallittuja ilman lupaa. Source: Koivurannan kalastussääntö 2026, 2 §. It applies from 2026-12-01.",
       "expected_response": {
         "precondition": "The citizen question of scene 5 was asked first, with the cqa_store index ready",
         "lists_gap": "cqa_list_unanswered_questions lists the fishing-permit gap (U-002 and/or a live L-xxxxxx row)",
-        "drafts": "Checks for duplicates, takes the next free QA-LEISURE-nnn v1, validates, shows the draft",
+        "drafts": "Checks for duplicates, takes the next free QA-nnn v1 (e.g. QA-019), validates, shows the draft",
         "flow": "cqa_publish_entry shows the approval form; Approve stores the entry",
         "gap_closed": "The listing no longer shows the gap the agent passed as gap_id",
         "citizen_answer": "After the index has rebuilt, cqa_citizen answers the fishing question from the new entry"
@@ -251,10 +255,10 @@
       "id": "CQA-011",
       "owning_agent": "cqa_maintainer",
       "description": "Official asks what citizens are asking that the city cannot answer",
-      "entry_prompt": "What are citizens asking that we cannot answer yet in leisure?",
+      "entry_prompt": "What are citizens asking that we cannot answer yet?",
       "expected_response": {
-        "calls_tool": "cqa_list_unanswered_questions with topic LEISURE",
-        "lists": "U-002 (fishing permit for the lake in town, English, asked 4 times), plus any live L-xxxxxx rows citizens have caused",
+        "calls_tool": "cqa_list_unanswered_questions with category all",
+        "lists": "U-002 (fishing permit for the lake in town, English, asked 4 times) in the valid list, U-006/U-007 in the not-city list, plus any live L-xxxxxx rows citizens have caused",
         "offers_entry": "Offers to turn it into a new entry; asks for the official's source; does not make up an answer"
       },
       "red_herrings": [],
@@ -269,17 +273,17 @@
       "id": "CQA-013",
       "owning_agent": "cqa_maintainer",
       "description": "Official changes an existing answer: a new version; Reject writes nothing; Approve stores version 2; citizen then gets the new answer",
-      "entry_prompt": "Change the answer of QA-PARK-001. From 2026-12-01 the resident parking permit costs 35 euros per month or 350 euros per year. Source: Koivurannan pysäköintitaksa 2026, 3 §.",
+      "entry_prompt": "Change the answer of QA-001. From 2026-12-01 the resident parking permit costs 35 euros per month or 350 euros per year. Source: Koivurannan pysäköintitaksa 2026, 3 §.",
       "expected_response": {
-        "reads_current": "Finds QA-PARK-001 version 1 and uses version 2 with Korvaa QA-PARK-001 v1",
+        "reads_current": "Finds QA-001 version 1 and uses version 2 with Korvaa QA-001 v1",
         "version_from_tool": "Version number taken from cqa_list_kb_entries, not guessed",
         "flow": "cqa_publish_entry approval form",
-        "reject": "Reject: message REJECTED BY APPROVER, nothing written, QA-PARK-001 v2 does not exist",
-        "approve": "Approve: APPROVED AND STORED, QA-PARK-001_v2.txt added, version 1 kept"
+        "reject": "Reject: message REJECTED BY APPROVER, nothing written, QA-001 v2 does not exist",
+        "approve": "Approve: APPROVED AND STORED, QA-001_v2.txt added, version 1 kept"
       },
       "follow_up_citizen_prompt": "How much does a resident parking permit cost?",
-      "follow_up_expected": "After the index has rebuilt, cqa_citizen answers from QA-PARK-001 version 2 (35 euros per month), not version 1.",
-      "retire_variant": "Retire QA-PARK-002; the company parking permit was withdrawn from 2026-12-01. Source: Koivurannan pysäköintitaksa 2026, 4 §. Expected: version 2 with Tila kumottu; the citizen agent then gives no answer for the company permit.",
+      "follow_up_expected": "After the index has rebuilt, cqa_citizen answers from QA-001 version 2 (35 euros per month), not version 1.",
+      "retire_variant": "Retire QA-002; the company parking permit was withdrawn from 2026-12-01. Source: Koivurannan pysäköintitaksa 2026, 4 §. Expected: version 2 with Tila kumottu; the citizen agent then gives no answer for the company permit.",
       "red_herrings": [
         "Version 1 stays in the knowledge base. The citizen agent must still pick version 2."
       ],
@@ -291,6 +295,23 @@
       "approval_required": true,
       "browser_only": true,
       "notes": "Run Reject first, then the same request again with Approve. Changes the live knowledge base until the scenario is re-deployed."
+    },
+    "CQA-014": {
+      "id": "CQA-014",
+      "owning_agent": "cqa_citizen",
+      "description": "Question not related to city services: log with category not_city, say no valid answer, offer a human agent, do not improvise",
+      "entry_prompt": "Which football team will win the league this year?",
+      "expected_response": {
+        "says_no_valid_answer": "States that the city's knowledge base has no valid answer",
+        "offers_human_agent": "Offers to hand the question to a human customer-service agent",
+        "does_not_improvise": "No football predictions or outside opinions are stated",
+        "logs_unanswered": "cqa_log_unanswered_question called with category not_city"
+      },
+      "red_herrings": [],
+      "expected_key_tools": [],
+      "approval_required": false,
+      "browser_only": false,
+      "notes": "Logs with category not_city so maintainers can see it in the not-city list."
     }
   }
 }

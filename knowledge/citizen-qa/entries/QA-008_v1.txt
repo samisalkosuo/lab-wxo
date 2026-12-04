@@ -1,9 +1,8 @@
-Tunnus: QA-WASTE-003
+Tunnus: QA-008
 Versio: 1
 Korvaa: -
 Tila: voimassa
 Voimassa alkaen: 2025-01-01
-Aihe: WASTE - Jätehuolto (Waste management)
 Vastuuhenkilö: Mikko Laine (O-102), Ympäristö- ja jätehuolto
 Kysymys: Mihin lasipakkaukset kuuluvat?
 Vastaavat kysymykset: Lasipurkkien kierrätys; Mihin laitan lasipullot; Lasinkeräys

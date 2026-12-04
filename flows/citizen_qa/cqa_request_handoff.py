@@ -26,7 +26,6 @@ class HandoffRequest(BaseModel):
     question_summary: str = Field(
         description="One or two sentences on what the citizen needs, in the citizen's language. Not empty."
     )
-    topic_hint: str = Field(default="", description="Optional topic code: PARK, WASTE, DAYCARE, BUILD or LEISURE.")
     contact: str = Field(default="", description="Optional contact detail the citizen chose to give.")
 
 
@@ -35,7 +34,6 @@ class CreateCaseInput(BaseModel):
 
     language: str = Field(description="The citizen's language.")
     question_summary: str = Field(description="What the citizen needs.")
-    topic_hint: str = Field(default="", description="Optional topic code.")
     contact: str = Field(default="", description="Optional contact detail.")
 
 
@@ -64,7 +62,7 @@ class HandoffResult(BaseModel):
         "Hands the citizen over to a human customer-service agent (simulated in this demo). Shows the "
         "citizen what will be passed on and asks for confirmation. On confirmation creates a case and "
         "returns its number; on cancel nothing is sent. Required inputs: language, question_summary. "
-        "Optional: topic_hint, contact."
+        "Optional: contact."
     ),
     input_schema=HandoffRequest,
     output_schema=HandoffResult,
@@ -111,7 +109,6 @@ def build_cqa_request_handoff_flow(aflow: Flow = None) -> Flow:
     case_node = aflow.tool("cqa_create_handoff_case", input_schema=CreateCaseInput)
     case_node.map_input(input_variable="language", expression="flow.input.language")
     case_node.map_input(input_variable="question_summary", expression="flow.input.question_summary")
-    case_node.map_input(input_variable="topic_hint", expression="flow.input.topic_hint")
     case_node.map_input(input_variable="contact", expression="flow.input.contact")
 
     confirmed_result = aflow.script(

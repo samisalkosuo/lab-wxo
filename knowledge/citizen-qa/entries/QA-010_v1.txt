@@ -1,9 +1,8 @@
-Tunnus: QA-DAYCARE-002
+Tunnus: QA-010
 Versio: 1
 Korvaa: -
 Tila: voimassa
 Voimassa alkaen: 2025-01-01
-Aihe: DAYCARE - Varhaiskasvatus (Early childhood education)
 Vastuuhenkilö: Helena Koskinen (O-103), Varhaiskasvatus
 Kysymys: Paljonko varhaiskasvatus maksaa?
 Vastaavat kysymykset: Päiväkotimaksu; Päivähoidon hinta; Kuukausimaksu päiväkodista

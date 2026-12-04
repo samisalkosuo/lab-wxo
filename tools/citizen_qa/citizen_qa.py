@@ -2,6 +2,8 @@
 
 Read-only tools for the maintainer agent:
   cqa_list_unanswered_questions, cqa_validate_entry
+Management tool for the maintainer agent:
+  cqa_manage_unanswered_question  dismisses or promotes an unanswered-question gap
 Tools for the citizen assistant:
   cqa_log_unanswered_question  logs an unanswered question to cqa_store
 Write tools, NOT attached to any agent (only flows call them, after a human decision):
@@ -20,13 +22,12 @@ from ibm_watsonx_orchestrate.run import connections
 
 try:
     from . import entry as entry_mod
-    from . import kbclient, storeclient
-    from .data import topics
+    from . import kbclient, storeclient, storecodec
 except ImportError:
     import entry as entry_mod
     import kbclient
     import storeclient
-    from data import topics
+    import storecodec
 
 KB_APP_ID = "cqa_kb_writer"
 LOG_WAIT_SECONDS = 15  # maximum seconds cqa_log_unanswered_question may wait on index readiness
@@ -77,45 +78,67 @@ def _cap(text: str) -> str:
 
 
 # ---------------------------------------------------------------------------
-# Tool 2: cqa_list_unanswered_questions
+# Tool 1: cqa_list_unanswered_questions
 # ---------------------------------------------------------------------------
 @tool(expected_credentials=[{"app_id": KB_APP_ID, "type": ConnectionType.KEY_VALUE}])
-def cqa_list_unanswered_questions(topic: str | None = "") -> str:
+def cqa_list_unanswered_questions(category: str | None = "city") -> str:
     """List questions citizens asked that the knowledge base could not answer.
 
     Use this when an official asks what citizens are asking that the city cannot answer yet,
     or wants ideas for new entries. Most-asked first. Baseline demo gaps are combined with open
-    unanswered questions logged by the citizen assistant.
+    unanswered questions logged by the citizen assistant. Dismissed and resolved questions are
+    never shown.
 
     Args:
-        topic (str): Optional topic code to filter on, for example 'PARK'. Empty means all topics.
+        category (str): Category filter: 'city' (default) for valid unanswered questions about
+            city services, 'not_city' for questions that are not about city services, or 'all'
+            to return both categories as separate sections.
 
     Returns:
-        str: JSON list of gaps (gap_id, language, topic_hint, times_asked, last_asked, question),
+        str: JSON list of gaps (gap_id, language, category, times_asked, last_asked, question),
              up to 10.
     """
-    code = (topic or "").strip().upper()
-    if code and code not in topics.TOPICS:
-        return _error("UNKNOWN_TOPIC", f"Topic '{topic}' is not a known topic code.",
-                      f"Use one of: {', '.join(topics.topic_codes())}, or leave empty for all.")
+    raw = (category or "").strip().lower()
+    if raw == "all":
+        cat = "all"
+    else:
+        try:
+            cat = storecodec.normalize_category(raw)
+        except ValueError:
+            return _error("UNKNOWN_CATEGORY", f"Category '{category}' is not a known category.",
+                          "Use 'city', 'not_city', or 'all' (or leave empty for 'city').")
+
     store = _open_store()
-    items, _ = storeclient.merged_gaps(store, topic=code, limit=10)
+    items, _ = storeclient.merged_gaps(store, category=cat, limit=10)
+
+    if cat == "all":
+        city_items = [g for g in items if g.get("category") == storecodec.CATEGORY_CITY]
+        not_city_items = [g for g in items if g.get("category") == storecodec.CATEGORY_NOT_CITY]
+        return json.dumps({
+            "status": "found" if items else "none",
+            "category_filter": "all",
+            "total": len(items),
+            "city_gaps": city_items,
+            "not_city_gaps": not_city_items,
+            "gaps": items,
+        }, indent=2, ensure_ascii=False)
+
     return json.dumps({
         "status": "found" if items else "none",
-        "topic_filter": code or "all",
+        "category_filter": cat,
         "total": len(items),
         "gaps": items,
     }, indent=2, ensure_ascii=False)
 
 
 # ---------------------------------------------------------------------------
-# Tool 2b: cqa_log_unanswered_question
+# Tool 2: cqa_log_unanswered_question
 # ---------------------------------------------------------------------------
 @tool(expected_credentials=[{"app_id": KB_APP_ID, "type": ConnectionType.KEY_VALUE}])
 def cqa_log_unanswered_question(
     language: str,
     neutral_restatement: str,
-    topic_hint: str | None = "",
+    category: str | None = "city",
 ) -> str:
     """Log a question the knowledge base could not answer, for review by city officials.
 
@@ -125,8 +148,9 @@ def cqa_log_unanswered_question(
     Provide a neutral summary of the intent in Finnish or English (no personal details, no
     names, phone numbers, email addresses or digits).
 
-    Topic codes: PARK (parking and traffic), WASTE (waste management),
-    DAYCARE (early childhood education), BUILD (building control), LEISURE (leisure and library).
+    Category: 'city' (default) if the question is about city services, or 'not_city' if the
+    question is not about city services (e.g. general chit-chat, private businesses, other
+    governmental levels, or completely unrelated topics).
 
     The tool waits up to LOG_WAIT_SECONDS (15 s) for any ongoing index rebuild before writing,
     returning logged: false gracefully if the store is busy, offline, or caps are reached.
@@ -134,19 +158,20 @@ def cqa_log_unanswered_question(
     Args:
         language (str): The citizen's language (for example 'Finnish', 'English', 'sv').
         neutral_restatement (str): Neutral summary of question intent without personal data.
-        topic_hint (str): Optional topic code ('PARK', 'WASTE', 'DAYCARE', 'BUILD', 'LEISURE').
+        category (str): Question category: 'city' (default) or 'not_city'.
 
     Returns:
         str: JSON with logged (true or false).
     """
-    code = (topic_hint or "").strip().upper()
-    if not code or code not in topics.TOPICS:
+    try:
+        cat = storecodec.normalize_category(category)
+    except ValueError:
         return json.dumps({
             "status": "error",
             "logged": False,
-            "error_code": "UNKNOWN_TOPIC",
-            "message": f"Topic '{topic_hint}' is not a known topic code.",
-            "hint": f"Use one of: {', '.join(topics.topic_codes())}.",
+            "error_code": "UNKNOWN_CATEGORY",
+            "message": f"Category '{category}' is not a known category.",
+            "hint": "Use 'city' or 'not_city' (or leave empty for 'city').",
         }, indent=2, ensure_ascii=False)
 
     try:
@@ -158,7 +183,7 @@ def cqa_log_unanswered_question(
                 "error_code": "STORE_UNAVAILABLE",
                 "message": "Store is unavailable or connection is not configured.",
             }, indent=2, ensure_ascii=False)
-        res = storeclient.record_gap(store, code, language, neutral_restatement)
+        res = storeclient.record_gap(store, cat, language, neutral_restatement)
         if res.get("logged"):
             return json.dumps({
                 "status": "ok",
@@ -181,13 +206,77 @@ def cqa_log_unanswered_question(
 
 
 # ---------------------------------------------------------------------------
-# Tool 3: cqa_validate_entry
+# Tool 3: cqa_manage_unanswered_question
+# ---------------------------------------------------------------------------
+@tool(expected_credentials=[{"app_id": KB_APP_ID, "type": ConnectionType.KEY_VALUE}])
+def cqa_manage_unanswered_question(gap_id: str, action: str) -> str:
+    """Manage an unanswered-question gap: dismiss it or promote a not-city gap to city.
+
+    RESTRICTED: Call this tool ONLY after the city official has explicitly confirmed the action
+    and the gap id in chat. Always show the question text and ask for confirmation before calling.
+
+    Actions:
+      - 'dismiss': Dismiss a gap (covers block, cancel, mark invalid, remove, or delete).
+        Hides the gap from all unanswered-question lists. Works on both city and not_city gaps.
+      - 'promote': Promote a question previously categorised as 'not_city' into the valid 'city'
+        unanswered-questions list so it can be drafted and answered.
+
+    Works on both baseline gaps (U-nnn) and live gaps (L-xxxxxx). Idempotent: repeating the
+    same action succeeds with already_done true.
+
+    Args:
+        gap_id (str): The gap identifier, e.g. 'U-001' or 'L-A1B2C3'.
+        action (str): 'dismiss' or 'promote'.
+
+    Returns:
+        str: JSON with status ('ok' or 'error'), done (bool), gap_id, action, and already_done.
+    """
+    try:
+        store = _open_store(wait_seconds=LOG_WAIT_SECONDS)
+        if store is None:
+            return json.dumps({
+                "status": "error",
+                "done": False,
+                "gap_id": (gap_id or "").strip().upper(),
+                "action": (action or "").strip().lower(),
+                "error_code": "STORE_UNAVAILABLE",
+                "message": "Store is unavailable or connection is not configured.",
+            }, indent=2, ensure_ascii=False)
+        res = storeclient.record_gap_action(store, gap_id, action)
+        if res.get("done"):
+            return json.dumps({
+                "status": "ok",
+                "done": True,
+                "gap_id": res.get("gap_id"),
+                "action": res.get("action"),
+                "already_done": res.get("already_done", False),
+            }, indent=2, ensure_ascii=False)
+        return json.dumps({
+            "status": "error",
+            "done": False,
+            "gap_id": res.get("gap_id", (gap_id or "").strip().upper()),
+            "action": res.get("action", (action or "").strip().lower()),
+            "error_code": res.get("error_code", "ERROR"),
+            "message": res.get("message", "Could not perform action on unanswered question."),
+        }, indent=2, ensure_ascii=False)
+    except Exception as exc:
+        return json.dumps({
+            "status": "error",
+            "done": False,
+            "gap_id": (gap_id or "").strip().upper(),
+            "action": (action or "").strip().lower(),
+            "error_code": "INTERNAL_ERROR",
+            "message": str(exc),
+        }, indent=2, ensure_ascii=False)
+
+
+# ---------------------------------------------------------------------------
+# Tool 4: cqa_validate_entry
 # ---------------------------------------------------------------------------
 @tool
 def cqa_validate_entry(
     entry_id: str,
     version: int,
-    topic: str,
     status: str,
     effective_date: str,
     question: str,
@@ -199,27 +288,26 @@ def cqa_validate_entry(
     """Check a draft knowledge-base entry and show exactly how it would be stored. Writes nothing.
 
     Use this on every draft before opening the publish flow, and again after any change. It
-    enforces the deterministic rules: id format, topic matches the id, version and 'replaces'
-    chain, status, ISO effective date, required fields.
+    enforces the deterministic rules: id format (QA-nnn), version and 'replaces' chain, status,
+    ISO effective date, required fields.
     The publish flow runs the same check again, so a draft that fails here cannot be published.
 
     Entries are versioned. A new question is version 1 with 'replaces' empty. A change to an
     existing answer is a new version (2, 3, ...) with 'replaces' set to the previous version,
-    for example 'QA-PARK-001 v1'. Retiring an entry is a new version with status 'kumottu'.
+    for example 'QA-001 v1'. Retiring an entry is a new version with status 'kumottu'.
     Existing versions are never edited or deleted. This tool cannot see the live knowledge base,
     so you must check duplicates, conflicts and the latest existing version yourself by
     searching the knowledge base first.
 
     Args:
-        entry_id (str): Entry id such as 'QA-PARK-001'.
+        entry_id (str): Entry id such as 'QA-001'.
         version (int): Version number, 1 or higher.
-        topic (str): Topic code such as 'PARK'. Must match the code inside entry_id.
         status (str): 'voimassa' (in force) or 'kumottu' (revoked).
         effective_date (str): Date the answer applies from, YYYY-MM-DD.
         question (str): The canonical question, in Finnish.
         answer (str): The legally valid answer, in Finnish.
         source (str): Legal or official source, for example a regulation or decision reference.
-        replaces (str): For version 2 or higher, the previous version, for example 'QA-PARK-001 v1'.
+        replaces (str): For version 2 or higher, the previous version, for example 'QA-001 v1'.
         paraphrases (str): Other ways to ask the same question, in Finnish, separated by semicolons.
 
     Returns:
@@ -227,7 +315,7 @@ def cqa_validate_entry(
              the file name and the exact document text that would be written.
     """
     result = entry_mod.validate({
-        "entry_id": entry_id, "version": version, "topic": topic,
+        "entry_id": entry_id, "version": version,
         "status": status, "effective_date": effective_date, "question": question,
         "answer": answer, "source": source, "replaces": replaces, "paraphrases": paraphrases,
     })
@@ -257,13 +345,12 @@ def cqa_validate_entry(
 
 
 # ---------------------------------------------------------------------------
-# Tool 4 (write, mock - flow only): cqa_create_handoff_case
+# Tool 5 (write, mock - flow only): cqa_create_handoff_case
 # ---------------------------------------------------------------------------
 @tool(expected_credentials=[{"app_id": KB_APP_ID, "type": ConnectionType.KEY_VALUE}])
 def cqa_create_handoff_case(
     language: str,
     question_summary: str,
-    topic_hint: str | None = "",
     contact: str | None = "",
 ) -> str:
     """Create a case for a human customer-service agent. Mock: nothing is actually sent.
@@ -274,13 +361,12 @@ def cqa_create_handoff_case(
     In a real deployment this would open a case in the city's customer-service system or
     transfer a live chat. In this demo it returns a deterministic case number and an expected
     response time, and nothing is delivered. The case is also recorded in the cqa_store
-    knowledge base (case number, language, topic and date only; no text, no contact detail).
+    knowledge base (case number, language and date only; no text, no contact detail).
     If recording fails the result is the same: the case is simulated either way.
 
     Args:
         language (str): The citizen's language, for example 'English' or 'sv'.
         question_summary (str): Summary of what citizen needs. Must not be empty.
-        topic_hint (str): Optional topic code such as 'PARK', if known.
         contact (str): Optional contact detail the citizen chose to give. Not validated or stored.
 
     Returns:
@@ -290,17 +376,13 @@ def cqa_create_handoff_case(
     if not summary:
         return _error("EMPTY_SUMMARY", "question_summary must not be empty.",
                       "Describe in one or two sentences what the citizen needs.")
-    code = (topic_hint or "").strip().upper()
-    if code and code not in topics.TOPICS:
-        return _error("UNKNOWN_TOPIC", f"Topic '{topic_hint}' is not a known topic code.",
-                      f"Use one of: {', '.join(topics.topic_codes())}, or leave it empty.")
     lang = (language or "").strip() or "unknown"
-    digest = hashlib.sha1(f"{lang}|{summary}|{code}".encode()).hexdigest()
+    digest = hashlib.sha1(f"{lang}|{summary}".encode()).hexdigest()
     case_id = f"HC-{int(digest[:6], 16) % 900000 + 100000}"
     try:
         store = _open_store(wait_seconds=LOG_WAIT_SECONDS)
         if store is not None:
-            storeclient.record_handoff(store, case_id, lang, code)
+            storeclient.record_handoff(store, case_id, lang)
     except Exception:  # recording is best effort and must never fail the handoff
         pass
     return json.dumps({
@@ -309,7 +391,6 @@ def cqa_create_handoff_case(
         "delivered": False,
         "case_id": case_id,
         "language": lang,
-        "topic_hint": code or None,
         "expected_response": "within 2 working days (demo value, not a real commitment)",
         "note": (
             "This is a simulated case. In this demo nothing is sent to a person. "

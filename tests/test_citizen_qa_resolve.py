@@ -93,7 +93,7 @@ def open_gap_ids(fake):
 # ---------------------------------------------------------------------------
 @pytest.mark.parametrize("name", [
     "kbclient.py", "entry.py", "storecodec.py", "storeclient.py",
-    "data/topics.py", "data/unanswered.py",
+    "data/unanswered.py",
 ])
 def test_writer_package_copies_match_the_citizen_qa_originals(name):
     a = (_REPO_ROOT / "tools" / "citizen_qa" / name).read_bytes()
@@ -106,7 +106,7 @@ def test_writer_package_copies_match_the_citizen_qa_originals(name):
 # ---------------------------------------------------------------------------
 def test_entry_stored_then_live_gap_is_resolved_and_leaves_the_open_list():
     fake = TwoKbWxo()
-    logged = cq_store.record_gap(open_store(fake), "PARK", "en",
+    logged = cq_store.record_gap(open_store(fake), "city", "en",
                                  "Can I park a caravan on the street overnight", when=WHEN)
     gap = logged["gap_id"]
     assert gap in open_gap_ids(fake)
@@ -115,17 +115,17 @@ def test_entry_stored_then_live_gap_is_resolved_and_leaves_the_open_list():
     assert out["status"] == "stored" and out["stored"] is True
     assert out["gap_id"] == gap and out["gap_resolved"] is True
     assert "gap_error_code" not in out and gap in out["gap_note"]
-    assert fake.files["kb-faq"] == ["QA-PARK-006_v1.txt"]
-    assert f"RES_{gap}_QA-PARK-006_v1.txt" in fake.files["kb-store"]
+    assert fake.files["kb-faq"] == ["QA-019_v1.txt"]
+    assert f"RES_{gap}_QA-019_v1.txt" in fake.files["kb-store"]
     assert gap not in open_gap_ids(fake)
 
 
 def test_entry_stored_then_baseline_gap_is_resolved_and_hidden_from_the_merged_listing():
     fake = TwoKbWxo()
     assert "U-002" in open_gap_ids(fake)
-    out = run(fake, "U-002", good(entry_id="QA-LEISURE-001", topic="LEISURE"))
+    out = run(fake, "U-002", good(entry_id="QA-016"))
     assert out["status"] == "stored" and out["gap_resolved"] is True and out["gap_id"] == "U-002"
-    assert "RES_U-002_QA-LEISURE-001_v1.txt" in fake.files["kb-store"]
+    assert "RES_U-002_QA-016_v1.txt" in fake.files["kb-store"]
     ids = open_gap_ids(fake)
     assert "U-002" not in ids and {"U-001", "U-003", "U-004", "U-005"} <= ids
 
@@ -137,10 +137,10 @@ def test_gap_id_is_trimmed_and_upper_cased():
 
 
 def test_resolving_the_same_gap_twice_is_idempotent():
-    fake = TwoKbWxo(store_files=["RES_U-001_QA-PARK-006_v1.txt"])
+    fake = TwoKbWxo(store_files=["RES_U-001_QA-019_v1.txt"])
     out = run(fake, "U-001")
     assert out["gap_resolved"] is True and "already closed" in out["gap_note"]
-    assert fake.files["kb-store"] == ["RES_U-001_QA-PARK-006_v1.txt"]
+    assert fake.files["kb-store"] == ["RES_U-001_QA-019_v1.txt"]
 
 
 def test_store_kb_override_is_used():
@@ -149,7 +149,7 @@ def test_store_kb_override_is_used():
     fake = TwoKbWxo(store_name="cqa_store_eval")
     out = run(fake, "U-003", store_kb="cqa_store_eval")
     assert out["gap_resolved"] is True
-    assert "RES_U-003_QA-PARK-006_v1.txt" in fake.files["kb-store"]
+    assert "RES_U-003_QA-019_v1.txt" in fake.files["kb-store"]
 
 
 # ---------------------------------------------------------------------------
@@ -162,7 +162,7 @@ def test_store_kb_override_is_used():
 def test_entry_stays_published_when_the_res_write_fails(fake):
     out = run(fake, "U-002")
     assert out["status"] == "stored" and out["stored"] is True
-    assert fake.files["kb-faq"] == ["QA-PARK-006_v1.txt"]
+    assert fake.files["kb-faq"] == ["QA-019_v1.txt"]
     assert out["gap_id"] == "U-002" and out["gap_resolved"] is False
     assert out["gap_error_code"] in {"WRITE_FAILED", "KB_NOT_FOUND"}
     assert "could not be marked as resolved" in out["gap_note"]
@@ -211,7 +211,7 @@ def test_empty_gap_id_behaves_like_no_gap_id(empty):
 
 
 def test_rejected_or_conflicting_entries_never_touch_the_store():
-    fake = TwoKbWxo(faq_files=["QA-PARK-006_v1.txt"])
+    fake = TwoKbWxo(faq_files=["QA-019_v1.txt"])
     conflict = run(fake, "U-001")  # version 1 again
     assert conflict["error_code"] == "VERSION_CONFLICT" and "gap_id" not in conflict
     invalid = run(fake, "U-001", good(answer=""))
@@ -223,7 +223,7 @@ def test_rejected_or_conflicting_entries_never_touch_the_store():
 # Invalid gap id format
 # ---------------------------------------------------------------------------
 @pytest.mark.parametrize("bad", ["X-001", "U-2", "U-0001", "L-12345", "L-GGGGGG", "u 002",
-                                 "../U-002", "U-002_QA-PARK-001"])
+                                 "../U-002", "U-002_QA-001"])
 def test_invalid_gap_id_still_stores_the_entry_but_closes_nothing(bad):
     fake = TwoKbWxo()
     out = run(fake, bad)
@@ -247,7 +247,7 @@ def test_tool_passes_gap_id_and_the_store_kb_setting(monkeypatch):
     _patch_tool_env(monkeypatch, fake, {"api_key": "k", "url": API, "store_kb": "cqa_store_eval"})
     out = json.loads(cqa_writer.cqa_write_kb_entry.fn(**good(), gap_id="U-005"))
     assert out["stored"] is True and out["gap_resolved"] is True
-    assert "RES_U-005_QA-PARK-006_v1.txt" in fake.files["kb-store"]
+    assert "RES_U-005_QA-019_v1.txt" in fake.files["kb-store"]
 
 
 def test_tool_without_gap_id_matches_todays_result(monkeypatch):
@@ -296,7 +296,7 @@ def _run_script(name, inp, nodes=None):
 
 
 def _flow_input(**over):
-    base = dict(entry_id="QA-PARK-006", version=1, gap_id="")
+    base = dict(entry_id="QA-019", version=1, gap_id="")
     base.update(over)
     return base
 
@@ -305,7 +305,7 @@ def test_flow_schema_form_and_write_mapping_have_no_owner_id():
     model = _entry_args()
     assert "owner_id" not in model.model_fields
     assert "owner_id" not in model.model_json_schema()["properties"]
-    assert model(**good()).entry_id == "QA-PARK-006"
+    assert model(**good()).entry_id == "QA-019"
     source = FLOW_FILE.read_text(encoding="utf-8")
     assert "owner_id" not in source and "owner_display" not in source
     tuples = [n for n in ast.walk(_TREE) if isinstance(n, ast.Tuple)
@@ -330,9 +330,9 @@ def test_flow_maps_gap_id_to_the_write_node():
 
 def test_form_shows_resolves_only_when_a_gap_id_is_present():
     with_gap = _run_script("init_preview", good(gap_id="U-002"))
-    assert with_gap.id_preview == "QA-PARK-006   Resolves: U-002"
+    assert with_gap.id_preview == "QA-019   Resolves: U-002"
     for empty in ("", "   "):
-        assert _run_script("init_preview", good(gap_id=empty)).id_preview == "QA-PARK-006"
+        assert _run_script("init_preview", good(gap_id=empty)).id_preview == "QA-019"
     braces = _run_script("init_preview", good(gap_id="{x}"))
     assert "{" not in braces.id_preview and "}" not in braces.id_preview
     source = FLOW_FILE.read_text(encoding="utf-8")
@@ -351,7 +351,7 @@ def test_result_message_without_gap_id_is_exactly_the_old_one():
     private = _result_message(raw)
     assert private.stored == "yes"
     assert private.message == (
-        "APPROVED AND STORED. QA-PARK-006 version 1 is now in the knowledge base as a new "
+        "APPROVED AND STORED. QA-019 version 1 is now in the knowledge base as a new "
         "document. Old versions are kept as an audit trail. The search index can take a short "
         "while before citizens get the new answer. Details: " + raw)
 
@@ -372,6 +372,6 @@ def test_result_message_keeps_the_entry_stored_when_the_gap_could_not_be_closed(
 
 
 def test_result_message_still_reports_a_failed_entry_write_as_not_stored():
-    raw = json.dumps(run(TwoKbWxo(faq_files=["QA-PARK-006_v1.txt"]), "U-002"), indent=2)
+    raw = json.dumps(run(TwoKbWxo(faq_files=["QA-019_v1.txt"]), "U-002"), indent=2)
     private = _result_message(raw, "U-002")
     assert private.stored == "no" and private.message.startswith("APPROVED BUT NOT STORED.")

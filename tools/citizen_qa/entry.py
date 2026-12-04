@@ -1,6 +1,6 @@
 """Entry format, filename rule and validation for Koivuranta Q&A entries.
 
-One knowledge-base document = one version of one entry. Filename: QA-<TOPIC>-<nnn>_v<k>.txt.
+One knowledge-base document = one version of one entry. Filename: QA-<nnn>_v<k>.txt.
 Updates and retirement are new versions (the WXO API cannot replace or delete a single
 document), so a version file is never overwritten.
 
@@ -10,12 +10,7 @@ Shared by cqa_validate_entry (preview) and, later, the write tool, so both apply
 import re
 from datetime import date
 
-try:
-    from .data import topics
-except ImportError:
-    from data import topics
-
-ENTRY_ID_RE = re.compile(r"^QA-([A-Z]+)-(\d{3})$")
+ENTRY_ID_RE = re.compile(r"^QA-(\d{3})$")
 OWNER = "Koivurannan kaupunki"  # owner of every entry published through the maintainer agent
 STATUSES = ("voimassa", "kumottu")  # in force / revoked
 MAX_FIELD = 2000
@@ -54,17 +49,7 @@ def validate(fields: dict) -> dict:
     m = ENTRY_ID_RE.match(entry_id)
     if not m:
         bad("entry_id", "BAD_ENTRY_ID",
-            "Entry id must look like QA-PARK-001 (QA, topic code, three digits).")
-        topic_from_id = ""
-    else:
-        topic_from_id = m.group(1)
-
-    topic = _clean(fields.get("topic")).upper()
-    if topic not in topics.TOPICS:
-        bad("topic", "UNKNOWN_TOPIC", f"Topic must be one of: {', '.join(topics.topic_codes())}.")
-    elif topic_from_id and topic != topic_from_id:
-        bad("topic", "TOPIC_MISMATCH",
-            f"Topic '{topic}' does not match the topic code '{topic_from_id}' in the entry id.")
+            "Entry id must look like QA-001 (QA and three digits).")
 
     try:
         version = int(fields.get("version"))
@@ -115,7 +100,6 @@ def validate(fields: dict) -> dict:
             "replaces": replaces,
             "status": status,
             "effective_date": eff,
-            "topic": topic,
             "question": question,
             "paraphrases": paraphrases,
             "answer": answer,
@@ -132,7 +116,6 @@ def render(n: dict) -> str:
         f"Korvaa: {n['replaces'] or '-'}",
         f"Tila: {n['status']}",
         f"Voimassa alkaen: {n['effective_date']}",
-        f"Aihe: {n['topic']} - {topics.topic_label(n['topic'])}",
         f"Vastuuhenkilö: {OWNER}",
         f"Kysymys: {n['question']}",
         f"Vastaavat kysymykset: {'; '.join(n['paraphrases']) if n['paraphrases'] else '-'}",

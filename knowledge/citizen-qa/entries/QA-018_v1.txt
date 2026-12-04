@@ -1,9 +1,8 @@
-Tunnus: QA-BUILD-002
+Tunnus: QA-018
 Versio: 1
 Korvaa: -
 Tila: voimassa
 Voimassa alkaen: 2025-01-01
-Aihe: BUILD - Rakennusvalvonta (Building control)
 Vastuuhenkilö: Jukka Heikkinen (O-104), Rakennusvalvonta
 Kysymys: Miten haen uudelle rakennukselle osoitenumeron?
 Vastaavat kysymykset: Osoitenumeron saaminen; Talon numero; Rakennuksen osoite

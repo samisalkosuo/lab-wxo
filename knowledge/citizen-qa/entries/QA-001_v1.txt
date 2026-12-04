@@ -1,9 +1,8 @@
-Tunnus: QA-PARK-001
+Tunnus: QA-001
 Versio: 1
 Korvaa: -
 Tila: voimassa
 Voimassa alkaen: 2025-01-01
-Aihe: PARK - Pysäköinti ja liikenne (Parking and traffic)
 Vastuuhenkilö: Aino Virtanen (O-101), Liikennepalvelut
 Kysymys: Paljonko asukaspysäköintilupa maksaa?
 Vastaavat kysymykset: Mitä asukaspysäköintitunnus maksaa; Asukaspysäköinnin hinta; Paljonko maksaa pysäköintilupa asukkaalle

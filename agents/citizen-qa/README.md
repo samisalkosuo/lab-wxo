@@ -20,7 +20,7 @@ saying in plain words which question and answer to add, change or retire, and a 
 | Agent | Audience | Does | Does NOT have |
 |---|---|---|---|
 | `cqa_citizen` | Citizens, any language | Understands the question, finds the matching entry, quotes the Finnish answer with entry id, version and date, offers a human agent when there is no valid answer | Any tool that writes to the knowledge base |
-| `cqa_maintainer` | City officials | Lists unanswered questions, finds duplicates and conflicts, drafts the entry, validates it, opens the approval flow | The write tool (only the flow calls it) |
+| `cqa_maintainer` | City officials | Lists unanswered questions (valid and not-city lists), dismisses or promotes them after chat confirmation, finds duplicates and conflicts, drafts the entry, validates it, opens the approval flow | The FAQ write tool (only the flow calls it) |
 
 ---
 
@@ -37,15 +37,16 @@ entries are close; structuring an official's informal request and spotting a dup
 
 ## Knowledge Base Design
 
-- One `.txt` document per entry **version**: `QA-<TOPIC>-<nnn>_v<k>.txt`, in [`knowledge/citizen-qa/entries/`](../../knowledge/citizen-qa/entries/).
-- Fields: `Tunnus`, `Versio`, `Korvaa`, `Tila` (`voimassa` in force, `kumottu` revoked), `Voimassa alkaen`, `Aihe`,
+- One `.txt` document per entry **version**: `QA-<nnn>_v<k>.txt`, in [`knowledge/citizen-qa/entries/`](../../knowledge/citizen-qa/entries/).
+  There are no topics: entry ids are sequential numbers and the next free id comes from `cqa_list_kb_entries`.
+- Fields: `Tunnus`, `Versio`, `Korvaa`, `Tila` (`voimassa` in force, `kumottu` revoked), `Voimassa alkaen`,
   `Vastuuhenkilö`, `Kysymys`, `Vastaavat kysymykset`, `Vastaus`, `Lähde`, `Huomautus`.
 - **Versioned, never replaced or deleted.** On the instance tested, `PUT` with an existing file name returned
   HTTP 500, `PATCH` replaced the whole document set and `DELETE` rejected every request shape tried. So a change
   is a new version file and retirement is a new version with `Tila: kumottu`. Old versions stay as an audit trail.
 - The citizen agent serves only the newest version of an entry. That rule is in its instructions, not in code
   (the search cannot filter on fields). It is the main risk and is checked live.
-- Seed: 20 files, 18 entries, 5 topics (PARK, WASTE, DAYCARE, BUILD, LEISURE).
+- Seed: 20 files, 18 entries (`QA-001` to `QA-018`); the next free id is `QA-019`.
 
 ---
 
@@ -55,15 +56,21 @@ entries are close; structuring an official's informal request and spotting a dup
 
 | Tool | Purpose |
 |---|---|
-| `cqa_log_unanswered_question` | Logs a question the knowledge base could not answer, as a file name in `cqa_store` (no free text, no digits) |
+| `cqa_log_unanswered_question` | Logs a question the knowledge base could not answer, as a file name in `cqa_store` (no free text, no digits). `category` is `city` (default) or `not_city` (the question is not about city services at all) |
 
 ### Attached to `cqa_maintainer`
 
 | Tool | Purpose |
 |---|---|
-| `cqa_list_unanswered_questions` | Fixed example questions plus the questions citizens really asked (open ones only) |
+| `cqa_list_unanswered_questions` | Fixed example questions plus the questions citizens really asked (open ones only). `category` is `city` (default, the valid list), `not_city` or `all` (both, as separate sections). Dismissed and resolved questions are never shown |
+| `cqa_manage_unanswered_question` | `dismiss` hides a question from all lists (block, cancel, invalid, remove and delete are all this one action); `promote` moves a `not_city` question to the valid list. Called after the official confirms in chat, one gap per call. Writes only a bookkeeping record in `cqa_store`, never a FAQ entry |
 | `cqa_validate_entry` | Deterministic check of a draft; shows the exact text that would be stored; writes nothing |
-| `cqa_list_kb_entries` | Entry ids and version numbers in the live KB, and the next free id (reads file names only) |
+| `cqa_list_kb_entries` | Entry ids and version numbers in the live KB, and the single next free id `next_free_entry_id` (reads file names only; no parameters) |
+
+**Deliberate exception to "write tools are flow-only":** `cqa_manage_unanswered_question` is attached to the
+maintainer and writes without an approval flow. It is limited to `cqa_store` bookkeeping records (`DIS_...` and
+`PRO_...` file names) and cannot create, change or delete a FAQ entry. The control is the official's confirmation
+in chat. `cqa_store` is append-only, so "delete" means hidden, not physically removed.
 
 ### Flows attached to the agents
 
@@ -72,7 +79,7 @@ entries are close; structuring an official's informal request and spotting a dup
 | `cqa_publish_entry` | `cqa_maintainer` | Validates, shows the entry to an approver (Approve or Reject), and only on Approve calls the write tool |
 | `cqa_request_handoff` | `cqa_citizen` | Confirmation form, then a **simulated** handoff case number |
 
-### Write tools (NOT attached to any agent, flow-only)
+### FAQ write tools (NOT attached to any agent, flow-only)
 
 | Tool | Called by | Purpose |
 |---|---|---|
@@ -99,8 +106,10 @@ orchestrate connections set-credentials -a cqa_kb_writer --env live  -e api_key=
 
 ## Mock Data And Limitations
 
-- The unanswered-question list is live: five fixed examples plus the questions citizens asked, stored in the second
-  knowledge base `cqa_store`. After importing `cqa_store`, wait until its index is ready before the first citizen question.
+- The unanswered-question lists are live: five fixed valid examples (`U-001` to `U-005`), two fixed not-city examples
+  (`U-006`, `U-007`) plus the questions citizens asked, stored in the second knowledge base `cqa_store`. Older store
+  records that carry a topic code are read as `city`. After importing `cqa_store`, wait until its index is ready before
+  the first citizen question.
 - There are **no named users**. Whoever is logged in to WXO and opens the maintainer agent is taken to be an official.
   With a single approver, the person approving can be the person asking, so separation of duties is not shown.
 - The human handoff is **simulated**: a case number is returned and nothing is sent to anyone.

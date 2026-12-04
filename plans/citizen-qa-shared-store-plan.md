@@ -1,5 +1,7 @@
 # Plan: Shared store for the Citizen QA scenario (unanswered questions, handoff cases)
 
+> **Superseded in part (2026-12-04):** [`citizen-qa-no-topics-plan.md`](citizen-qa-no-topics-plan.md) removes topics from the store records: the topic slot of `GAP_...` names now holds a category (`CITY` or `NOTCITY`), `HC_...` records always write `NONE` there, entry ids in `RES_...` records are `QA-nnn`, and two new record types, `DIS_...` (dismiss) and `PRO_...` (promote), are added. Older records with a topic code still decode as `city`. Statements below about topic codes, `topic_hint` and topic-based gap lists are historical.
+
 > **Revision 2026-12-03 (user decision, see Sub-task 4):** there are no named users any more.
 > The logged-in WXO user of the maintainer agent is assumed to be a city official who may update the
 > knowledge base, and the user of the citizen agent is a citizen (custom chat app or WXO alike).

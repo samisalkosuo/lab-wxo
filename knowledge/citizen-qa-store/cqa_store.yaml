@@ -4,8 +4,10 @@ name: cqa_store
 description: >
   Shared record store of the Citizen QA demo (fictional city of Koivuranta). Attach it to no agent
   and do not search it for answers. Each record is one extra document whose file name carries the
-  data: GAP_ (a question the citizen agent could not answer), RES_ (a gap that a published entry
-  closed), HC_ (a handoff case), OFF_ (an additional official). STORE_README.txt is only the
+  data: GAP_ (a question the citizen agent could not answer, with its category city or not_city),
+  RES_ (a gap that a published entry closed), DIS_ (a gap that a maintainer dismissed; it is
+  hidden from every list), PRO_ (a not_city gap that a maintainer promoted to a valid unanswered
+  question), HC_ (a handoff case), OFF_ (an additional official). STORE_README.txt is only the
   placeholder document that an import needs.
 documents:
   - STORE_README.txt

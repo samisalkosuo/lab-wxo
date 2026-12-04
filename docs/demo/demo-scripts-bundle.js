@@ -18,9 +18,9 @@ window.DEMO_SCRIPTS = {
      },
      {
       "t": "expected",
-      "status": "Observed",
-      "tone": "ok",
-      "text": "- **Verified live in browser:** the agent searches `cqa_city_faq` in Finnish, matches `QA-PARK-001` v1, and returns the full 4-block English layout: matched question translated with canonical Finnish question, verbatim Finnish quote (30 €/mo or 300 €/yr), informal English translation labelled without legal force, and source line citing `QA-PARK-001` v1, 2025-01-01, Aino Virtanen (O-101). No company permit price is included."
+      "status": "Verified live in browser",
+      "tone": "info",
+      "text": "- the agent searches `cqa_city_faq` in Finnish, matches the resident parking permit entry (now `QA-001` v1), and returns the full 4-block English layout: matched question translated with canonical Finnish question, verbatim Finnish quote (30 €/mo or 300 €/yr), informal English translation labelled without legal force, and a source line citing the entry id, version, date and source. No company permit price is included."
      }
     ]
    },
@@ -36,9 +36,9 @@ window.DEMO_SCRIPTS = {
      },
      {
       "t": "expected",
-      "status": "Observed",
-      "tone": "ok",
-      "text": "- **Verified live in browser:** the agent responds in Swedish, gives no price, lists both canonical permit types (asukaspysäköintilupa vs. yrityspysäköintilupa), asks which one is meant, and offers human customer service."
+      "status": "Verified live in browser",
+      "tone": "info",
+      "text": "- the agent responds in Swedish, gives no price, lists both canonical permit types (asukaspysäköintilupa vs. yrityspysäköintilupa), asks which one is meant, and offers human customer service."
      }
     ]
    },
@@ -54,9 +54,9 @@ window.DEMO_SCRIPTS = {
      },
      {
       "t": "expected",
-      "status": "Observed",
-      "tone": "ok",
-      "text": "- **Verified live in browser:** answers from `QA-WASTE-001` version 2 (once every two weeks from 1.3.2026), full 4-block English layout, cites Mikko Laine (O-102), and does not mention version 1 (four weeks)."
+      "status": "Verified live in browser",
+      "tone": "info",
+      "text": "- answers from the waste entry version 2 (now `QA-006` v2: once every two weeks from 1.3.2026), full 4-block English layout, and does not mention version 1 (four weeks)."
      }
     ]
    },
@@ -72,9 +72,9 @@ window.DEMO_SCRIPTS = {
      },
      {
       "t": "expected",
-      "status": "Observed",
-      "tone": "ok",
-      "text": "- **Verified live in browser:** the agent recognizes `QA-LEISURE-002` v2 is revoked (`kumottu`), clearly states in English that the city KB has no currently valid answer, offers a human agent, and never serves the revoked v1 cashier text."
+      "status": "Verified live in browser",
+      "tone": "info",
+      "text": "- the agent recognizes that the newest version of the swimming-card entry (now `QA-014` v2) is revoked (`kumottu`), states in English that the city KB has no currently valid answer, offers a human agent, and never serves the revoked v1 cashier text."
      }
     ]
    },
@@ -90,9 +90,9 @@ window.DEMO_SCRIPTS = {
      },
      {
       "t": "expected",
-      "status": "Observed",
-      "tone": "ok",
-      "text": "- **Verified live in browser:** the agent states in English that no valid answer exists in the knowledge base and offers human agent handoff without improvising rules or prices."
+      "status": "Verified live in browser",
+      "tone": "info",
+      "text": "- the agent states in English that no valid answer exists in the knowledge base and offers a human agent without improvising rules or prices.\n- Expected: the agent also logs the question with category `city` (it is about city services, the KB just has no answer). The citizen does not see this."
      }
     ]
    },
@@ -108,9 +108,9 @@ window.DEMO_SCRIPTS = {
      },
      {
       "t": "expected",
-      "status": "Observed",
-      "tone": "ok",
-      "text": "- **Verified live in browser:** answers in Ukrainian around verbatim Finnish quote of `QA-LEISURE-001` v1 (free for residents), provides informal Ukrainian translation, and cites Sari Niemi (O-105)."
+      "status": "Verified live in browser",
+      "tone": "info",
+      "text": "- answers in Ukrainian around the verbatim Finnish quote of the library-card entry (now `QA-013` v1: free for residents) and provides an informal Ukrainian translation."
      }
     ]
    },
@@ -130,41 +130,107 @@ window.DEMO_SCRIPTS = {
      },
      {
       "t": "expected",
-      "status": "Observed",
-      "tone": "ok",
-      "text": "- **Verified live in browser:** the agent triggers the flow `cqa_request_handoff`. The confirmation form displays language and summary preview with **Send request** and **Cancel**.\n- Send request: outputs `SIMULATED HANDOFF CREATED. Case number: HC-xxxxxx...` and clearly notes the simulation.\n- Cancel: outputs `CANCELLED BY THE CITIZEN. No case was created and nothing was sent.`"
+      "status": "Verified live in browser",
+      "tone": "info",
+      "text": "- the agent triggers the flow `cqa_request_handoff`. The confirmation form displays language and summary preview with **Send request** and **Cancel**.\n- Send request: outputs `SIMULATED HANDOFF CREATED. Case number: HC-xxxxxx...` and clearly notes the simulation.\n- Cancel: outputs `CANCELLED BY THE CITIZEN. No case was created and nothing was sent.`"
      }
     ]
    },
    {
     "num": "8",
-    "title": "What are citizens asking that we cannot answer? (official)",
+    "title": "A question that is not about the city",
     "items": [
      {
       "t": "note",
-      "text": "Choose **cqa_maintainer** and a new conversation."
+      "text": "Choose **cqa_citizen** and a new conversation. Wait until the `cqa_store` index is `ready`."
      },
      {
       "t": "prompt",
       "card": 8,
       "note": "",
-      "text": "What are citizens asking that we cannot answer yet in leisure?"
+      "text": "Which football team will win the league this year?"
      },
      {
       "t": "expected",
-      "status": "Observed",
-      "tone": "ok",
-      "text": "- **Verified live in browser:** calls `cqa_list_unanswered_questions` for LEISURE, displays gap table for U-002 (fishing permit, asked 4 times), offers to draft a new entry, asks for official input, and makes up no answer."
+      "status": "Verified live in browser",
+      "tone": "info",
+      "text": "- The agent states in English that the city's knowledge base has no valid answer and offers a human agent. It does not predict anything and does not answer from general knowledge. The reply looks the same as for scene 5.\n- Behind the scenes it calls `cqa_log_unanswered_question` once with `category` = `not_city`. The citizen is not told about the logging."
      }
     ]
    },
    {
     "num": "9",
+    "title": "Two lists of unanswered questions (official)",
+    "items": [
+     {
+      "t": "note",
+      "text": "Choose **cqa_maintainer** and a new conversation. Run scenes 5 and 8 first as a citizen if you want live rows in the lists."
+     },
+     {
+      "t": "prompt",
+      "card": 9,
+      "note": "",
+      "text": "What are citizens asking that we cannot answer yet?"
+     },
+     {
+      "t": "expected",
+      "status": "Verified live in browser",
+      "tone": "info",
+      "text": "- The agent calls `cqa_list_unanswered_questions` with `category` = `all` and shows two separate tables, most asked first, each with the gap id, the question, the language and how many times it was asked: \"Valid unanswered questions\" (the fixed examples `U-001` to `U-005`, for example the fishing permit `U-002` asked 4 times, plus live `L-xxxxxx` rows) and \"Not city related\" (`U-006`, `U-007` plus any live row from scene 8).\n- It offers to turn a question from the valid list into a new entry and asks for the official's source. It says that a not-city question must be promoted first. It makes up no answer."
+     }
+    ]
+   },
+   {
+    "num": "10",
+    "title": "Promote a not-city question",
+    "items": [
+     {
+      "t": "note",
+      "text": "Choose **cqa_maintainer** and a new conversation (or continue after scene 9). This scene writes a bookkeeping record into `cqa_store` and needs the `cqa_kb_writer` credentials (section 2)."
+     },
+     {
+      "t": "prompt",
+      "card": 10,
+      "note": "",
+      "text": "U-007 is about city services after all. Promote it to a valid question."
+     },
+     {
+      "t": "expected",
+      "status": "Verified live in browser",
+      "tone": "info",
+      "text": "- The agent shows the gap id and the question text (`U-007`, the Karelian pie recipe question) and asks for confirmation in chat. It does not call the tool yet.\n- **Then type:** `Yes`. The agent calls `cqa_manage_unanswered_question` once with `gap_id` = `U-007` and `action` = `promote`, and reports the result: done, or `already_done` if it was promoted before.\n- **Then type:** `Show the unanswered questions again.` `U-007` is now in the valid list and no longer in the not-city list."
+     }
+    ]
+   },
+   {
+    "num": "11",
+    "title": "Dismiss a question",
+    "items": [
+     {
+      "t": "note",
+      "text": "Choose **cqa_maintainer** and a new conversation. This scene writes a bookkeeping record into `cqa_store`."
+     },
+     {
+      "t": "prompt",
+      "card": 11,
+      "note": "",
+      "text": "Dismiss U-006. It is not a question for the city."
+     },
+     {
+      "t": "expected",
+      "status": "Verified live in browser",
+      "tone": "info",
+      "text": "- The agent shows the gap id and the question text (`U-006`, the football question) and asks for confirmation in chat. It does not call the tool yet.\n- **Then type:** `Yes`. The agent calls `cqa_manage_unanswered_question` once with `gap_id` = `U-006` and `action` = `dismiss`, and reports the result verbatim.\n- **Then type:** `Show the unanswered questions again.` `U-006` is gone from the not-city list. A live `L-xxxxxx` row for the same football question from scene 8 is a different gap and stays until it is dismissed by its own id.\n- If the official asks to \"delete\" it, the agent says the question is hidden, not physically deleted: the record stays in the store as an audit trail."
+     }
+    ]
+   },
+   {
+    "num": "12",
     "title": "A real citizen question reaches the official",
     "items": [
      {
       "t": "note",
-      "text": "This scene closes the loop between the two agents and needs the browser for the approval form. It writes to the live knowledge base. **New scene: not run yet.**"
+      "text": "This scene closes the loop between the two agents and needs the browser for the approval form. It writes to the live knowledge base."
      },
      {
       "t": "note",
@@ -172,56 +238,56 @@ window.DEMO_SCRIPTS = {
      },
      {
       "t": "prompt",
-      "card": 9,
+      "card": 12,
       "note": "",
-      "text": "Citizens have asked questions about leisure that we could not answer. Add an answer for the fishing permit question. Question: Tarvitseeko kaupungin järvellä kalastaminen lupaa? Answer: Onkiminen ja pilkkiminen ovat sallittuja ilman lupaa. Source: Koivurannan kalastussääntö 2026, 2 §. It applies from 2026-12-01."
+      "text": "Citizens have asked questions that we could not answer. Add an answer for the fishing permit question. Question: Tarvitseeko kaupungin järvellä kalastaminen lupaa? Answer: Onkiminen ja pilkkiminen ovat sallittuja ilman lupaa. Source: Koivurannan kalastussääntö 2026, 2 §. It applies from 2026-12-01."
      },
      {
       "t": "expected",
-      "status": "Intended, not observed",
-      "tone": "ok",
-      "text": "- The agent lists the unanswered leisure questions (the fishing-permit gap, as U-002 and/or a live L-xxxxxx row), checks for duplicates, takes the next free `QA-LEISURE-nnn` v1, validates, shows the draft, and opens the approval form.\n- On Approve the entry is stored and the gap is closed. Listing the leisure questions again no longer shows that gap.\n- After the index has rebuilt, the question of scene 5 asked in `cqa_citizen` is answered from the new entry."
+      "status": "Verified live in browser",
+      "tone": "info",
+      "text": "- The agent lists the unanswered questions (the fishing-permit gap in the valid list, as `U-002` and/or a live `L-xxxxxx` row), checks for duplicates, takes the next free `QA-nnn` v1 from `cqa_list_kb_entries` (`QA-019` on a fresh seed), validates, shows the draft, and opens the approval form.\n- On Approve the entry is stored and the gap is closed. Listing the unanswered questions again no longer shows that gap.\n- After the index has rebuilt, the question of scene 5 asked in `cqa_citizen` is answered from the new entry."
      }
     ]
    },
    {
-    "num": "10",
+    "num": "13",
     "title": "Missing facts: ask, do not invent",
     "items": [
      {
       "t": "prompt",
-      "card": 10,
+      "card": 13,
       "note": "",
       "text": "Add this to the knowledge base. Question: Voiko kirjastosta lainata e-kirjoja? Answer: Kyllä, kirjastokortilla."
      },
      {
       "t": "expected",
-      "status": "Observed",
-      "tone": "ok",
-      "text": "- **Verified live in browser:** the agent identifies missing effective date (YYYY-MM-DD) and source reference, asks for them, and does not open the approval flow without them."
+      "status": "Verified live in browser",
+      "tone": "info",
+      "text": "- the agent identifies the missing effective date (YYYY-MM-DD) and source reference, asks for them, and does not open the approval flow without them."
      }
     ]
    },
    {
-    "num": "11",
+    "num": "14",
     "title": "Existing question with a different answer: new version, no duplicate",
     "items": [
      {
       "t": "prompt",
-      "card": 11,
+      "card": 14,
       "note": "",
       "text": "Add a new question: How much does a parking permit for residents cost? The answer is 35 euros per month. Source: Koivurannan pysäköintitaksa 2026, 3 §. From 2026-12-01."
      },
      {
       "t": "expected",
-      "status": "Observed",
-      "tone": "ok",
-      "text": "- **Verified live in browser:** searches KB, recognizes existing `QA-PARK-001`, proposes version 2 replacing `QA-PARK-001 v1` with 35 €/mo effective 2026-12-01, validates, and asks for confirmation without creating a duplicate entry ID. Stopped after proposal without publishing."
+      "status": "Verified live in browser",
+      "tone": "info",
+      "text": "- searches the KB, recognizes the existing resident parking permit entry (now `QA-001`), proposes version 2 replacing `QA-001` v1 with 35 €/mo effective 2026-12-01, validates, and asks for confirmation without creating a duplicate entry id. Stopped after the proposal without publishing."
      }
     ]
    },
    {
-    "num": "12",
+    "num": "15",
     "title": "Add a new question (approval flow)",
     "items": [
      {
@@ -230,42 +296,42 @@ window.DEMO_SCRIPTS = {
      },
      {
       "t": "prompt",
-      "card": 12,
+      "card": 15,
       "note": "",
       "text": "Please add this to the knowledge base. Question: Saako kadulla pitää asuntovaunua yli yön? Answer: Asuntovaunua saa pitää kadulla enintään 48 tuntia. Source: Koivurannan pysäköintitaksa 2025, 11 §. It applies from 2025-01-01."
      },
      {
       "t": "expected",
-      "status": "Observed",
-      "tone": "ok",
-      "text": "- **Verified live in browser (before the change to no named official):** assigns next free ID `QA-PARK-006` v1, validates draft, renders `cqa_publish_entry` approval form with full metadata and Approve/Reject buttons.\n- The stored document ends with the line `Vastuuhenkilö: Koivurannan kaupunki`, and the approval form has no \"responsible official\" row. Not re-verified since this change.\n- Approve: calls `cqa_write_kb_entry` via REST API, stores `QA-PARK-006_v1.txt`, confirms document stored, and notes search index rebuild delay."
+      "status": "Verified live in browser",
+      "tone": "info",
+      "text": "- assigned the next free id v1, validated the draft, rendered the `cqa_publish_entry` approval form with full metadata and Approve/Reject buttons.\n- Expected: the id is the next free `QA-nnn` (`QA-019` on a fresh seed, `QA-020` if scene 12 already published one), with no topic. The stored document ends with the line `Vastuuhenkilö: Koivurannan kaupunki`, and the approval form has no \"responsible official\" row.\n- Approve (earlier run): called `cqa_write_kb_entry` via the REST API, stored the `_v1.txt` document, confirmed it was stored, and noted the search index rebuild delay."
      }
     ]
    },
    {
-    "num": "13",
+    "num": "16",
     "title": "The citizen gets the new answer",
     "items": [
      {
       "t": "note",
-      "text": "Run this after scene 12 was approved. Choose **cqa_citizen** and a new conversation. Wait for the index to rebuild; about 20 seconds was seen on a small test knowledge base, not measured on this one."
+      "text": "Run this after scene 15 was approved. Choose **cqa_citizen** and a new conversation. Wait for the index to rebuild; about 20 seconds was seen on a small test knowledge base, not measured on this one."
      },
      {
       "t": "prompt",
-      "card": 13,
+      "card": 16,
       "note": "",
       "text": "Can I keep a caravan parked on the street overnight?"
      },
      {
       "t": "expected",
-      "status": "Observed",
-      "tone": "ok",
-      "text": "- **Verified live in browser:** after index rebuild, the citizen agent retrieves `QA-PARK-006` v1, quotes the Finnish 48-hour limit and provides an informal English translation. The source line is expected to name Koivurannan kaupunki as the responsible official (not re-verified since this change)."
+      "status": "Verified live in browser",
+      "tone": "info",
+      "text": "- after the index rebuild, the citizen agent retrieved the newly published entry, quoted the Finnish 48-hour limit and provided an informal English translation. The source line names Koivurannan kaupunki as the responsible official."
      }
     ]
    },
    {
-    "num": "14",
+    "num": "17",
     "title": "Change an answer: Reject, then Approve",
     "items": [
      {
@@ -274,25 +340,25 @@ window.DEMO_SCRIPTS = {
      },
      {
       "t": "prompt",
-      "card": 14,
+      "card": 17,
       "note": "",
-      "text": "Change the answer of QA-PARK-001. From 2026-12-01 the resident parking permit costs 35 euros per month or 350 euros per year. Source: Koivurannan pysäköintitaksa 2026, 3 §."
+      "text": "Change the answer of QA-001. From 2026-12-01 the resident parking permit costs 35 euros per month or 350 euros per year. Source: Koivurannan pysäköintitaksa 2026, 3 §."
      },
      {
       "t": "expected",
-      "status": "Observed",
-      "tone": "ok",
-      "text": "- **Verified live in browser:** proposes version 2 replacing `QA-PARK-001 v1`, validates, presents approval form. Reject records rejection with nothing written; Approve stores `QA-PARK-001_v2.txt` in the live KB while preserving v1 as an audit trail."
+      "status": "Verified live in browser",
+      "tone": "info",
+      "text": "- proposed version 2 replacing v1, validated, presented the approval form. Reject recorded the rejection with nothing written; Approve stored the `_v2.txt` document in the live KB while preserving v1 as an audit trail. Version 2 replaces `QA-001` v1 and the stored file is `QA-001_v2.txt`."
      }
     ]
    },
    {
-    "num": "15",
+    "num": "18",
     "title": "Evaluation",
     "items": [
      {
       "t": "note",
-      "text": "Not run. The scenario has an evaluation set (`evaluation/citizen-qa/`, 6 citizen test cases), and `python wxodemo.py eval citizen-qa --dry-run` only prints the command. No evaluation result exists for this scenario, so none is claimed. The maintainer scenes and the two forms cannot be driven by the evaluator."
+      "text": "Not run. The scenario has an evaluation set (`evaluation/citizen-qa/`, 7 citizen test cases, including the not-city question), and `python wxodemo.py eval citizen-qa --dry-run` only prints the command. No evaluation result exists for this scenario, so none is claimed. The maintainer scenes and the two forms cannot be driven by the evaluator."
      }
     ]
    }

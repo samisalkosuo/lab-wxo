@@ -13,14 +13,28 @@ An official says in plain words what to add, change or retire. The agent:
 4. validates the draft (`cqa_validate_entry`) and shows it for the official's go-ahead,
 5. opens the approval flow `cqa_publish_entry`; nothing is stored until the approver clicks Approve.
 
-It can also list what citizens ask that the city cannot answer (`cqa_list_unanswered_questions`); when it drafts an entry for one of them, the question is closed when the entry is published.
+Entry ids are `QA-<nnn>` (no topics); the next free number comes from `cqa_list_kb_entries`.
+
+It can also list what citizens ask that the city cannot answer (`cqa_list_unanswered_questions`). The valid
+questions (`city`) and the questions the citizen agent judged not to be about city services (`not_city`) are shown
+as two separate tables. Only the valid list is used for drafting; a not-city question must be promoted first. When it
+drafts an entry for a listed question, the question is closed when the entry is published.
+
+The official can also say, for example, "dismiss L-A1B2C3" (or block, cancel, invalid, remove, delete: all one
+`dismiss` action) or "promote U-006" (or "make valid"). The agent always shows the question, asks for confirmation in
+chat, then calls `cqa_manage_unanswered_question` once per gap and reports the result as returned. A dismissed
+question is hidden from all lists, not physically deleted.
 
 ## Attached tools and flows
 
-`cqa_list_unanswered_questions`, `cqa_validate_entry`, `cqa_list_kb_entries`,
+`cqa_list_unanswered_questions`, `cqa_manage_unanswered_question`, `cqa_validate_entry`, `cqa_list_kb_entries`,
 flow `cqa_publish_entry`, knowledge base `cqa_city_faq`.
 
-It has **no write tool**. `cqa_write_kb_entry` is called only by the flow, after Approve.
+It has **no FAQ write tool**. `cqa_write_kb_entry` is called only by the flow, after Approve.
+
+**Deliberate exception:** `cqa_manage_unanswered_question` is a write tool attached directly to this agent, with no
+approval flow. It only writes bookkeeping records (dismiss or promote) in `cqa_store`, never a FAQ entry, and the agent
+calls it only after the official confirms in chat.
 
 ## Who the official is
 

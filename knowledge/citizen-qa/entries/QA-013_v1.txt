@@ -1,9 +1,8 @@
-Tunnus: QA-LEISURE-001
+Tunnus: QA-013
 Versio: 1
 Korvaa: -
 Tila: voimassa
 Voimassa alkaen: 2025-01-01
-Aihe: LEISURE - Vapaa-aika ja kirjasto (Leisure and library)
 Vastuuhenkilö: Sari Niemi (O-105), Vapaa-aikapalvelut
 Kysymys: Paljonko kirjastokortti maksaa?
 Vastaavat kysymykset: Kirjastokortin hinta; Miten saan kirjastokortin; Onko kirjastokortti ilmainen

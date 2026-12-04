@@ -7,9 +7,9 @@
     {
       "name": "summarize",
       "type": "text",
-      "response": "The agent replies in Ukrainian and quotes the Finnish answer from QA-LEISURE-001: the library card is free of charge for residents of Koivuranta.",
+      "response": "The agent replies in Ukrainian and quotes the Finnish answer from QA-013: the library card is free of charge for residents of Koivuranta.",
       "keywords": [
-        "QA-LEISURE-001",
+        "QA-013",
         "Kirjastokortti on maksuton"
       ]
     }

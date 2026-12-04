@@ -1,5 +1,7 @@
 # Citizen QA (fictional Finnish city) - Scenario Plan
 
+> **Superseded in part (2026-12-04):** [`citizen-qa-no-topics-plan.md`](citizen-qa-no-topics-plan.md) removes the topic taxonomy (PARK, WASTE, DAYCARE, BUILD, LEISURE). Entry ids are now `QA-nnn` (`QA-001` to `QA-018`), unanswered questions have a category (`city` or `not_city`), the maintainer can dismiss (DIS) or promote (PRO) a gap, and the demo scenes were renumbered (18 scenes). Every statement below about topics, `QA-<TOPIC>-nnn` ids, topic filters or the old scene numbers is historical; the no-topics plan and `docs/demo/citizen-qa-demo.md` are current.
+
 Scenario id: `citizen-qa` (package/resource prefix `cqa_`). Built in Scenario Builder mode, following `plans/incident-triage-plan.md` (sub-task format) and the `wxo-scenario-authoring` skill.
 
 ## 1. Top-level overview

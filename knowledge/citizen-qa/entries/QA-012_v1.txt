@@ -1,9 +1,8 @@
-Tunnus: QA-DAYCARE-004
+Tunnus: QA-012
 Versio: 1
 Korvaa: -
 Tila: voimassa
 Voimassa alkaen: 2025-01-01
-Aihe: DAYCARE - Varhaiskasvatus (Early childhood education)
 Vastuuhenkilö: Helena Koskinen (O-103), Varhaiskasvatus
 Kysymys: Voiko lapsen siirtää toiseen päiväkotiin?
 Vastaavat kysymykset: Päiväkodin vaihto; Siirto toiseen päiväkotiin; Hoitopaikan vaihtaminen

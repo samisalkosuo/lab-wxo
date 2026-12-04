@@ -6,6 +6,11 @@
 #   cqa_citizen    - citizens, any language; answers from legally valid KB entries
 #   cqa_maintainer - city officials; adds or updates KB entries through an approval flow
 # smoke_agent: cqa_citizen - smoke prompts are citizen-side only; maintainer scenes need the browser.
+#
+# Tool attachment exception:
+#   cqa_manage_unanswered_question is attached directly to cqa_maintainer. This is a deliberate
+#   exception to the rule that write tools are flow-only, because it only writes bookkeeping
+#   records (DIS / PRO) to cqa_store after chat confirmation, and never modifies KB FAQ entries.
 
 id: citizen-qa
 name: Citizen QA
@@ -29,12 +34,15 @@ tools:
     names:
       - cqa_list_unanswered_questions
       - cqa_validate_entry
+      - cqa_manage_unanswered_question
       - cqa_create_handoff_case
       - cqa_log_unanswered_question
     # cqa_create_handoff_case is NOT attached: only the cqa_request_handoff flow calls it.
+    # cqa_manage_unanswered_question is attached to cqa_maintainer (writes bookkeeping DIS/PRO records only).
     attached:
       - cqa_list_unanswered_questions
       - cqa_validate_entry
+      - cqa_manage_unanswered_question
       - cqa_log_unanswered_question
   - path: tools/citizen_qa_writer
     entry: citizen_qa_writer.py

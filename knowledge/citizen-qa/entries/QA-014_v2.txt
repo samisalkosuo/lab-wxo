@@ -1,9 +1,8 @@
-Tunnus: QA-LEISURE-002
+Tunnus: QA-014
 Versio: 2
-Korvaa: QA-LEISURE-002 v1
+Korvaa: QA-014 v1
 Tila: kumottu
 Voimassa alkaen: 2026-01-01
-Aihe: LEISURE - Vapaa-aika ja kirjasto (Leisure and library)
 Vastuuhenkilö: Sari Niemi (O-105), Vapaa-aikapalvelut
 Kysymys: Mistä saan lapselle kesäuintikortin?
 Vastaavat kysymykset: Lasten kesäuinti; Ilmainen uimakortti lapselle; Kesäuintikortti

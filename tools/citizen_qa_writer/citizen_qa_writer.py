@@ -16,12 +16,10 @@ from ibm_watsonx_orchestrate.agent_builder.tools import tool
 from ibm_watsonx_orchestrate.run import connections
 
 try:
-    from .data import topics
     from . import entry as entry_mod
     from . import kbclient
     from . import storeclient
 except ImportError:
-    from data import topics
     import entry as entry_mod
     import kbclient
     import storeclient
@@ -60,13 +58,12 @@ def _kb_credentials():
     return (api_key, base_url, iam_url) if api_key and base_url else None
 
 
-_ENTRY_FILE_RE = re.compile(r"^(QA-([A-Z]+)-(\d{3}))_v(\d+)\.txt$")
+_ENTRY_FILE_RE = re.compile(r"^(QA-(\d{3}))_v(\d+)\.txt$")
 
 
-def list_entries(topic: str, api_key: str, base_url: str, iam_url: str = "", http=None) -> dict:
-    """Entry ids and version numbers in the live KB for one topic (or all), from file names only."""
+def list_entries(api_key: str, base_url: str, iam_url: str = "", http=None) -> dict:
+    """Entry ids and version numbers in the live KB, from file names only."""
     kw = {} if http is None else {"http": http}
-    code = (topic or "").strip().upper()
     try:
         token = kbclient.get_token(api_key, iam_url, **kw)
         client = kbclient.KbClient(base_url, token, **kw)
@@ -76,20 +73,18 @@ def list_entries(topic: str, api_key: str, base_url: str, iam_url: str = "", htt
     entries = {}
     for name in names:
         m = _ENTRY_FILE_RE.match(name)
-        if m and (not code or m.group(2) == code):
-            entries.setdefault(m.group(1), {"topic": m.group(2), "number": int(m.group(3)), "versions": []})
-            entries[m.group(1)]["versions"].append(int(m.group(4)))
+        if m:
+            entries.setdefault(m.group(1), {"number": int(m.group(2)), "versions": []})
+            entries[m.group(1)]["versions"].append(int(m.group(3)))
     rows = []
     for entry_id in sorted(entries):
         e = entries[entry_id]
         versions = sorted(e["versions"])
         rows.append({"entry_id": entry_id, "versions": versions, "latest_version": versions[-1],
                      "next_version": versions[-1] + 1})
-    next_free = {}
-    for t in ([code] if code else topics.topic_codes()):
-        numbers = [e["number"] for e in entries.values() if e["topic"] == t]
-        next_free[t] = f"QA-{t}-{(max(numbers) + 1) if numbers else 1:03d}"
-    return {"status": "found" if rows else "none", "topic_filter": code or "all", "entries": rows,
+    numbers = [e["number"] for e in entries.values()]
+    next_free = f"QA-{(max(numbers) + 1) if numbers else 1:03d}"
+    return {"status": "found" if rows else "none", "entries": rows,
             "next_free_entry_id": next_free,
             "note": ("Built from document file names only: it shows ids and version numbers, not "
                      "status or text. Search the knowledge base for the content.")}
@@ -198,7 +193,6 @@ def write_entry(fields: dict, api_key: str, base_url: str, iam_url: str = "",
 def cqa_write_kb_entry(
     entry_id: str,
     version: int,
-    topic: str,
     status: str,
     effective_date: str,
     question: str,
@@ -216,15 +210,14 @@ def cqa_write_kb_entry(
     existing versions are never changed or deleted.
 
     Args:
-        entry_id (str): Entry id such as 'QA-PARK-001'.
+        entry_id (str): Entry id such as 'QA-001'.
         version (int): Version number. Must be the newest stored version plus one (1 for a new entry).
-        topic (str): Topic code such as 'PARK'.
         status (str): 'voimassa' (in force) or 'kumottu' (revoked).
         effective_date (str): Date the answer applies from, YYYY-MM-DD.
         question (str): The canonical question, in Finnish.
         answer (str): The legally valid answer, in Finnish.
         source (str): Legal or official source reference.
-        replaces (str): For version 2 or higher, the previous version, for example 'QA-PARK-001 v1'.
+        replaces (str): For version 2 or higher, the previous version, for example 'QA-001 v1'.
         paraphrases (str): Other ways to ask the same question, separated by semicolons.
         gap_id (str): Optional id of the unanswered-question gap this entry answers, U-nnn or
             L-XXXXXX. After the entry is stored the gap is closed. Empty means no gap.
@@ -235,7 +228,7 @@ def cqa_write_kb_entry(
              stored: gap_id, gap_resolved (bool) and gap_note.
     """
     fields = {
-        "entry_id": entry_id, "version": version, "topic": topic,
+        "entry_id": entry_id, "version": version,
         "status": status, "effective_date": effective_date, "question": question,
         "answer": answer, "source": source, "replaces": replaces, "paraphrases": paraphrases,
     }
@@ -253,7 +246,7 @@ def cqa_write_kb_entry(
 # Tool: cqa_list_kb_entries
 # ---------------------------------------------------------------------------
 @tool(expected_credentials=[{"app_id": KB_APP_ID, "type": ConnectionType.KEY_VALUE}])
-def cqa_list_kb_entries(topic: Optional[str] = "") -> str:
+def cqa_list_kb_entries() -> str:
     """List which entry ids and version numbers exist in the live knowledge base, and the next free id.
 
     Use this before drafting a NEW entry (to get a free entry id) and before drafting a CHANGE
@@ -261,19 +254,12 @@ def cqa_list_kb_entries(topic: Optional[str] = "") -> str:
     reads document file names only, so it does not show an entry's text or status: search the
     knowledge base for that. It never writes.
 
-    Args:
-        topic (str): Optional topic code such as 'PARK'. Empty means all topics.
-
     Returns:
         str: JSON with entries (entry_id, versions, latest_version, next_version) and
-             next_free_entry_id per topic; or a structured error.
+             next_free_entry_id (for example 'QA-019'); or a structured error.
     """
-    code = (topic or "").strip().upper()
-    if code and code not in topics.TOPICS:
-        return _error("UNKNOWN_TOPIC", f"Topic '{topic}' is not a known topic code.",
-                      f"Use one of: {', '.join(topics.topic_codes())}, or leave empty for all.")
     creds = _kb_credentials()
     if not creds:
         return _error("CONNECTION_MISSING", f"Connection '{KB_APP_ID}' is missing or has no api_key and url.",
                       "The demo owner must configure the connection (see the scenario README).")
-    return _cap(json.dumps(list_entries(code, *creds), indent=2, ensure_ascii=False))
+    return _cap(json.dumps(list_entries(*creds), indent=2, ensure_ascii=False))

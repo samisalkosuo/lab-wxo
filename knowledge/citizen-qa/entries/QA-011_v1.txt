@@ -1,9 +1,8 @@
-Tunnus: QA-DAYCARE-003
+Tunnus: QA-011
 Versio: 1
 Korvaa: -
 Tila: voimassa
 Voimassa alkaen: 2025-01-01
-Aihe: DAYCARE - Varhaiskasvatus (Early childhood education)
 Vastuuhenkilö: Helena Koskinen (O-103), Varhaiskasvatus
 Kysymys: Mihin aikaan päiväkodit ovat auki?
 Vastaavat kysymykset: Päiväkodin aukioloaika; Milloin päiväkoti sulkeutuu; Päivähoidon aukioloajat
