@@ -65,7 +65,8 @@ entries are close; structuring an official's informal request and spotting a dup
 | `cqa_list_unanswered_questions` | Fixed example questions plus the questions citizens really asked (open ones only). `category` is `city` (default, the valid list), `not_city` or `all` (both, as separate sections). Dismissed and resolved questions are never shown |
 | `cqa_manage_unanswered_question` | `dismiss` hides a question from all lists (block, cancel, invalid, remove and delete are all this one action); `promote` moves a `not_city` question to the valid list. Called after the official confirms in chat, one gap per call. Writes only a bookkeeping record in `cqa_store`, never a FAQ entry |
 | `cqa_validate_entry` | Deterministic check of a draft; shows the exact text that would be stored; writes nothing |
-| `cqa_list_kb_entries` | Entry ids and version numbers in the live KB, and the single next free id `next_free_entry_id` (reads file names only; no parameters) |
+| `cqa_list_kb_entries` | All entries in the KB with their question, answer, versions, status, effective date, and the next free id `next_free_entry_id` |
+| `cqa_get_kb_entry` | Question, answer, status, effective date, and version history of a specific entry by id (e.g. `QA-001`) |
 
 **Deliberate exception to "write tools are flow-only":** `cqa_manage_unanswered_question` is attached to the
 maintainer and writes without an approval flow. It is limited to `cqa_store` bookkeeping records (`DIS_...` and

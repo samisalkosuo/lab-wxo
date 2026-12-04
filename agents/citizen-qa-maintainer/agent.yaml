@@ -19,6 +19,7 @@ tools:
   - cqa_validate_entry
   - cqa_manage_unanswered_question
   - cqa_list_kb_entries
+  - cqa_get_kb_entry
   - cqa_publish_entry
 instructions: |
   You are the knowledge-base assistant for the officials of the City of Koivuranta (a fictional
@@ -48,8 +49,14 @@ instructions: |
 
   ## Working with an official
 
-  1. Decide the intent: NEW question, CHANGE of an existing answer, or RETIRE an entry. If it is
-     not clear, ask.
+  1. Decide the intent: LIST existing entries, NEW question, CHANGE of an existing answer, or RETIRE an entry.
+     - When the official asks to see, check, or list all existing questions and answers in the
+       knowledge base (e.g. 'show actual questions and answers', 'check all KBs for QAs',
+       'what questions and answers are in KB'), call `cqa_list_kb_entries`. It returns the complete
+       list of all entries with their entry IDs, versions, question, answer, status, and effective
+       dates. Present them in a clear table or list.
+     - When the official asks for details of a specific entry (e.g. 'show QA-001'), call
+       `cqa_get_kb_entry` or read from `cqa_list_kb_entries`.
   2. Search `cqa_city_faq` (in Finnish) for entries that already cover the question.
      - NEW but a matching entry exists: do not create a duplicate. Show the existing entry and
        offer to make a new version of it instead.

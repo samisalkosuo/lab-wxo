@@ -124,3 +124,44 @@ def render(n: dict) -> str:
         "Huomautus: Tämä on Koivurannan kaupungin esimerkkisisältö demoa varten.",
     ]
     return "\n".join(lines) + "\n"
+
+
+def parse(text: str) -> dict:
+    """Parse raw knowledge-base document text into entry fields."""
+    key_map = {
+        "tunnus": "entry_id",
+        "versio": "version",
+        "korvaa": "replaces",
+        "tila": "status",
+        "voimassa alkaen": "effective_date",
+        "vastuuhenkilö": "owner",
+        "vastuuhenkilo": "owner",
+        "kysymys": "question",
+        "vastaavat kysymykset": "paraphrases",
+        "vastaus": "answer",
+        "lähde": "source",
+        "lahde": "source",
+        "huomautus": "note",
+    }
+    fields: dict = {}
+    current_key = None
+    for line in (text or "").splitlines():
+        m = re.match(r"^([^:]+):\s*(.*)$", line)
+        if m and m.group(1).strip().lower() in key_map:
+            current_key = key_map[m.group(1).strip().lower()]
+            fields[current_key] = m.group(2).strip()
+        elif current_key and current_key in ("answer", "question", "paraphrases", "source"):
+            fields[current_key] += " " + line.strip()
+
+    if "version" in fields:
+        try:
+            fields["version"] = int(fields["version"])
+        except ValueError:
+            pass
+    if fields.get("replaces") == "-":
+        fields["replaces"] = ""
+    if "paraphrases" in fields:
+        fields["paraphrases"] = _split_paraphrases(fields["paraphrases"])
+    else:
+        fields["paraphrases"] = []
+    return fields

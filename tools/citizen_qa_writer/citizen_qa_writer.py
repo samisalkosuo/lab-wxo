@@ -19,10 +19,15 @@ try:
     from . import entry as entry_mod
     from . import kbclient
     from . import storeclient
+    from .data import entries as entries_data
 except ImportError:
     import entry as entry_mod
     import kbclient
     import storeclient
+    try:
+        from data import entries as entries_data
+    except ImportError:
+        import entries as entries_data
 
 KB_NAME = "cqa_city_faq"
 KB_APP_ID = "cqa_kb_writer"  # key_value connection: api_key, url, optional iam_url and store_kb
@@ -34,7 +39,7 @@ KB_APP_ID = "cqa_kb_writer"  # key_value connection: api_key, url, optional iam_
 RES_WAIT_SECONDS = 15
 _GAP_ID_RE = re.compile(r"U-\d{3}|L-[0-9A-F]{6}")
 
-_CHAR_CAP = 8000  # maximum characters returned in any tool output
+_CHAR_CAP = 60000  # maximum characters returned in any tool output
 
 
 def _error(code: str, message: str, hint: str) -> str:
@@ -62,7 +67,7 @@ _ENTRY_FILE_RE = re.compile(r"^(QA-(\d{3}))_v(\d+)\.txt$")
 
 
 def list_entries(api_key: str, base_url: str, iam_url: str = "", http=None) -> dict:
-    """Entry ids and version numbers in the live KB, from file names only."""
+    """Entry ids, version numbers, questions, and answers in the knowledge base."""
     kw = {} if http is None else {"http": http}
     try:
         token = kbclient.get_token(api_key, iam_url, **kw)
@@ -74,20 +79,55 @@ def list_entries(api_key: str, base_url: str, iam_url: str = "", http=None) -> d
     for name in names:
         m = _ENTRY_FILE_RE.match(name)
         if m:
-            entries.setdefault(m.group(1), {"number": int(m.group(2)), "versions": []})
-            entries[m.group(1)]["versions"].append(int(m.group(3)))
+            entry_id = m.group(1)
+            number = int(m.group(2))
+            version = int(m.group(3))
+            entries.setdefault(entry_id, {"number": number, "versions": []})
+            entries[entry_id]["versions"].append(version)
     rows = []
     for entry_id in sorted(entries):
         e = entries[entry_id]
         versions = sorted(e["versions"])
-        rows.append({"entry_id": entry_id, "versions": versions, "latest_version": versions[-1],
-                     "next_version": versions[-1] + 1})
+        latest_ver = versions[-1]
+        latest_info = entries_data.get_entry(entry_id, latest_ver) or {}
+
+        ver_details = []
+        for v in versions:
+            v_info = entries_data.get_entry(entry_id, v) or {}
+            ver_details.append({
+                "version": v,
+                "status": v_info.get("status", "voimassa"),
+                "effective_date": v_info.get("effective_date", ""),
+                "question": v_info.get("question", ""),
+                "paraphrases": v_info.get("paraphrases", []),
+                "answer": v_info.get("answer", ""),
+                "source": v_info.get("source", ""),
+                "replaces": v_info.get("replaces", ""),
+            })
+
+        rows.append({
+            "entry_id": entry_id,
+            "versions": versions,
+            "latest_version": latest_ver,
+            "next_version": latest_ver + 1,
+            "status": latest_info.get("status", "voimassa"),
+            "effective_date": latest_info.get("effective_date", ""),
+            "question": latest_info.get("question", ""),
+            "paraphrases": latest_info.get("paraphrases", []),
+            "answer": latest_info.get("answer", ""),
+            "source": latest_info.get("source", ""),
+            "replaces": latest_info.get("replaces", ""),
+            "all_versions": ver_details,
+        })
     numbers = [e["number"] for e in entries.values()]
     next_free = f"QA-{(max(numbers) + 1) if numbers else 1:03d}"
-    return {"status": "found" if rows else "none", "entries": rows,
-            "next_free_entry_id": next_free,
-            "note": ("Built from document file names only: it shows ids and version numbers, not "
-                     "status or text. Search the knowledge base for the content.")}
+    return {
+        "status": "found" if rows else "none",
+        "total": len(rows),
+        "entries": rows,
+        "next_free_entry_id": next_free,
+        "note": "Lists all knowledge base entries with questions, answers, versions, status, and effective dates.",
+    }
 
 
 def _versions_in_kb(file_names: list, entry_id: str) -> list:
@@ -171,6 +211,7 @@ def write_entry(fields: dict, api_key: str, base_url: str, iam_url: str = "",
                                 f"next version must be {expected}, not {n['version']}. Nothing was written."),
                     "latest_existing_version": existing[-1] if existing else None}
         client.put_new_file(kb_id, file_name, entry_mod.render(n))
+        entries_data.register_entry(n)
         index = client.wait_ready(kb_id, seconds=wait_seconds, **({} if sleep is None else {"sleep": sleep}))
     except kbclient.KbError as exc:
         return {"status": "error", "stored": False, "error_code": exc.code, "message": exc.message}
@@ -247,19 +288,62 @@ def cqa_write_kb_entry(
 # ---------------------------------------------------------------------------
 @tool(expected_credentials=[{"app_id": KB_APP_ID, "type": ConnectionType.KEY_VALUE}])
 def cqa_list_kb_entries() -> str:
-    """List which entry ids and version numbers exist in the live knowledge base, and the next free id.
+    """List all knowledge base entries with their question-answer pairs, versions, and the next free id.
 
-    Use this before drafting a NEW entry (to get a free entry id) and before drafting a CHANGE
-    or RETIREMENT (to get the newest stored version, so the new version is that plus one). It
-    reads document file names only, so it does not show an entry's text or status: search the
-    knowledge base for that. It never writes.
+    Use this when an official asks to see, check, or list the questions and answers in the
+    knowledge base, before drafting a NEW entry (to get the next free entry id) and before
+    drafting a CHANGE or RETIREMENT (to get the newest stored version and existing content).
+    Returns all entries with their entry_id, question, answer, paraphrases, status,
+    effective_date, latest_version, next_version, and all_versions.
 
     Returns:
-        str: JSON with entries (entry_id, versions, latest_version, next_version) and
-             next_free_entry_id (for example 'QA-019'); or a structured error.
+        str: JSON with entries (each with entry_id, question, answer, versions, status, etc.)
+             and next_free_entry_id (for example 'QA-023'); or a structured error.
     """
     creds = _kb_credentials()
     if not creds:
         return _error("CONNECTION_MISSING", f"Connection '{KB_APP_ID}' is missing or has no api_key and url.",
                       "The demo owner must configure the connection (see the scenario README).")
     return _cap(json.dumps(list_entries(*creds), indent=2, ensure_ascii=False))
+
+
+# ---------------------------------------------------------------------------
+# Tool: cqa_get_kb_entry
+# ---------------------------------------------------------------------------
+@tool(expected_credentials=[{"app_id": KB_APP_ID, "type": ConnectionType.KEY_VALUE}])
+def cqa_get_kb_entry(entry_id: str) -> str:
+    """Get the full question, answer, and version history of a specific knowledge base entry by ID.
+
+    Use this when an official asks for details of a single entry (e.g. 'QA-001' or 'QA-014').
+    Returns the entry's canonical question, answer, paraphrases, source, status, effective date,
+    and all version records.
+
+    Args:
+        entry_id (str): Entry ID such as 'QA-001'.
+
+    Returns:
+        str: JSON with the entry's question, answer, status, and version history; or a structured error.
+    """
+    creds = _kb_credentials()
+    if not creds:
+        return _error("CONNECTION_MISSING", f"Connection '{KB_APP_ID}' is missing or has no api_key and url.",
+                      "The demo owner must configure the connection (see the scenario README).")
+    eid = (entry_id or "").strip().upper()
+    all_v = entries_data.get_all_versions(eid)
+    if not all_v:
+        return _error("ENTRY_NOT_FOUND", f"Entry '{entry_id}' was not found in the knowledge base.",
+                      "Check the entry id (e.g. QA-001) using cqa_list_kb_entries.")
+    latest = all_v[-1]
+    return _cap(json.dumps({
+        "status": "found",
+        "entry_id": eid,
+        "latest_version": latest["version"],
+        "status_value": latest.get("status", "voimassa"),
+        "effective_date": latest.get("effective_date", ""),
+        "question": latest.get("question", ""),
+        "paraphrases": latest.get("paraphrases", []),
+        "answer": latest.get("answer", ""),
+        "source": latest.get("source", ""),
+        "replaces": latest.get("replaces", ""),
+        "all_versions": all_v,
+    }, indent=2, ensure_ascii=False))

@@ -203,6 +203,82 @@ def test_list_tool_does_not_write(monkeypatch):
     assert "PUT" not in [c[0] for c in fake.calls]
 
 
+def test_list_entries_includes_questions_answers_and_all_version_details():
+    out = list_all()
+    by_id = {e["entry_id"]: e for e in out["entries"]}
+    assert by_id["QA-001"]["question"] == "Paljonko asukaspysäköintilupa maksaa?"
+    assert "30 euroa kuukaudessa" in by_id["QA-001"]["answer"]
+    assert by_id["QA-001"]["status"] == "voimassa"
+    assert by_id["QA-001"]["effective_date"] == "2025-01-01"
+
+    # QA-006 has version 2 as latest
+    assert by_id["QA-006"]["latest_version"] == 2
+    assert "1.3.2026 alkaen kerran kahdessa viikossa" in by_id["QA-006"]["answer"]
+    assert len(by_id["QA-006"]["all_versions"]) == 2
+    assert by_id["QA-006"]["all_versions"][0]["version"] == 1
+    assert "neljässä viikossa" in by_id["QA-006"]["all_versions"][0]["answer"]
+
+    # QA-014 has version 2 revoked (kumottu)
+    assert by_id["QA-014"]["latest_version"] == 2
+    assert by_id["QA-014"]["status"] == "kumottu"
+
+
+def test_get_kb_entry_tool(monkeypatch):
+    monkeypatch.setattr(cqa_writer, "_kb_credentials", lambda: ("k", "https://x/instances/1", ""))
+    out = json.loads(cqa_writer.cqa_get_kb_entry.fn("QA-013"))
+    assert out["status"] == "found"
+    assert out["entry_id"] == "QA-013"
+    assert out["question"] == "Paljonko kirjastokortti maksaa?"
+    assert "maksuton Koivurannan asukkaille" in out["answer"]
+
+    not_found = json.loads(cqa_writer.cqa_get_kb_entry.fn("QA-999"))
+    assert not_found["status"] == "error"
+    assert not_found["error_code"] == "ENTRY_NOT_FOUND"
+
+
+def test_entry_parse_function():
+    seed_file = SEED_DIR / "QA-001_v1.txt"
+    parsed = entry_mod.parse(seed_file.read_text(encoding="utf-8"))
+    assert parsed["entry_id"] == "QA-001"
+    assert parsed["version"] == 1
+    assert parsed["status"] == "voimassa"
+    assert parsed["effective_date"] == "2025-01-01"
+    assert parsed["question"] == "Paljonko asukaspysäköintilupa maksaa?"
+    assert "30 euroa" in parsed["answer"]
+    assert "Koivurannan kaupungin pysäköintitaksa 2025" in parsed["source"]
+    assert len(parsed["paraphrases"]) == 3
+
+
+def test_newly_written_entry_is_registered_and_returned_in_list_and_get():
+    fake = FakeWxo(files=list(SEED_FILES))
+    new_entry_fields = {
+        "entry_id": "QA-025",
+        "version": 1,
+        "status": "voimassa",
+        "effective_date": "2026-12-04",
+        "question": "Mistä saa nuorisotilan avaimet?",
+        "paraphrases": "Nuorisotilan varaus; Avainten nouto",
+        "answer": "Nuorisotilan avaimet noudetaan kaupungintalon infopisteeltä.",
+        "source": "Nuorisopalveluiden ohje 2026, 1 §",
+    }
+    write_res = cqa_writer.write_entry(new_entry_fields, "k", "https://x/instances/1", http=fake, sleep=lambda s: None)
+    assert write_res["status"] == "stored"
+    assert "QA-025_v1.txt" in fake.files
+
+    # Now list_entries sees QA-025 and returns its question/answer
+    out = cqa_writer.list_entries("k", "https://x/instances/1", http=fake)
+    by_id = {e["entry_id"]: e for e in out["entries"]}
+    assert "QA-025" in by_id
+    assert by_id["QA-025"]["question"] == "Mistä saa nuorisotilan avaimet?"
+    assert "infopisteeltä" in by_id["QA-025"]["answer"]
+    assert by_id["QA-025"]["latest_version"] == 1
+
+    # And get_kb_entry also returns QA-025
+    get_res = cqa_writer.entries_data.get_entry("QA-025")
+    assert get_res is not None
+    assert get_res["question"] == "Mistä saa nuorisotilan avaimet?"
+
+
 # ---------------------------------------------------------------------------
 # tool wrapper
 # ---------------------------------------------------------------------------

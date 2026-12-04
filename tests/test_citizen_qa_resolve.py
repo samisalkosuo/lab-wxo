@@ -93,7 +93,7 @@ def open_gap_ids(fake):
 # ---------------------------------------------------------------------------
 @pytest.mark.parametrize("name", [
     "kbclient.py", "entry.py", "storecodec.py", "storeclient.py",
-    "data/unanswered.py",
+    "data/unanswered.py", "data/entries.py",
 ])
 def test_writer_package_copies_match_the_citizen_qa_originals(name):
     a = (_REPO_ROOT / "tools" / "citizen_qa" / name).read_bytes()

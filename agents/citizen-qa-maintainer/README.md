@@ -27,7 +27,7 @@ question is hidden from all lists, not physically deleted.
 
 ## Attached tools and flows
 
-`cqa_list_unanswered_questions`, `cqa_manage_unanswered_question`, `cqa_validate_entry`, `cqa_list_kb_entries`,
+`cqa_list_unanswered_questions`, `cqa_manage_unanswered_question`, `cqa_validate_entry`, `cqa_list_kb_entries`, `cqa_get_kb_entry`,
 flow `cqa_publish_entry`, knowledge base `cqa_city_faq`.
 
 It has **no FAQ write tool**. `cqa_write_kb_entry` is called only by the flow, after Approve.

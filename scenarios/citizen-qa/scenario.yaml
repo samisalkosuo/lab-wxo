@@ -51,10 +51,12 @@ tools:
     app_id: cqa_kb_writer
     names:
       - cqa_list_kb_entries
+      - cqa_get_kb_entry
       - cqa_write_kb_entry
     # cqa_write_kb_entry is NOT attached: only the cqa_publish_entry flow calls it, after human approval.
     attached:
       - cqa_list_kb_entries
+      - cqa_get_kb_entry
 
 knowledge_bases:
   - name: cqa_city_faq
