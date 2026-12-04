@@ -9,7 +9,7 @@ Flow name (tool name visible to agents): cqa_publish_entry
 Flow behaviour:
   1. cqa_validate_entry runs on the draft. If it is invalid the flow stops with the problems
      and the approver never sees a form (nothing is written).
-  2. A form shows the official, the version chain and the full entry text.
+  2. A form shows the version chain and the full entry text.
   3. Approve -> cqa_write_kb_entry creates a NEW version file in the cqa_city_faq knowledge base.
      Reject  -> nothing is written.
   4. The result message says whether the document was stored (it does not claim more).
@@ -33,7 +33,6 @@ class EntryArgs(BaseModel):
     entry_id: str = Field(description="Entry id such as 'QA-PARK-001'.")
     version: int = Field(description="Version number: 1 for a new entry, otherwise the newest stored version plus one.")
     topic: str = Field(description="Topic code: PARK, WASTE, DAYCARE, BUILD or LEISURE. Must match the entry id.")
-    owner_id: str = Field(description="Responsible official's id (for example 'O-101') or full name.")
     status: str = Field(description="'voimassa' (in force) or 'kumottu' (revoked).")
     effective_date: str = Field(description="Date the answer applies from, YYYY-MM-DD.")
     question: str = Field(description="The canonical question, in Finnish.")
@@ -86,7 +85,7 @@ class PublishResult(BaseModel):
         "Governance gate for changing the city's legally valid knowledge base. Validates the draft, "
         "shows the full entry to a human approver, and only after Approve writes it as a NEW version "
         "document. Reject writes nothing. Always use this flow instead of writing to the knowledge "
-        "base directly. Required inputs: entry_id, version, topic, owner_id, status, effective_date, "
+        "base directly. Required inputs: entry_id, version, topic, status, effective_date, "
         "question, answer, source. Optional: replaces (required for version 2 or higher), "
         "paraphrases, gap_id (the U-nnn or L-XXXXXX id of the unanswered question this entry "
         "answers; it is closed when the entry is stored)."
@@ -130,7 +129,6 @@ flow.private.paraphrase_preview = str(flow.input.paraphrases or '-').replace('{'
         submit_button_label="Approve",
         cancel_button_label=None,
     )
-    form.message_output_field(name="owner_display", label="Responsible official", message="{flow.input.owner_id}")
     form.message_output_field(
         name="id_display", label="Entry id", message="{flow.private.id_preview}"
     )
@@ -155,7 +153,7 @@ flow.private.paraphrase_preview = str(flow.input.paraphrases or '-').replace('{'
 
     # ── Write tool (approved path only) ────────────────────────────────────
     write_node = aflow.tool("cqa_write_kb_entry", input_schema=EntryArgs)
-    for field in ("entry_id", "version", "topic", "owner_id", "status", "effective_date",
+    for field in ("entry_id", "version", "topic", "status", "effective_date",
                   "question", "answer", "source", "replaces", "paraphrases", "gap_id"):
         write_node.map_input(input_variable=field, expression=f"flow.input.{field}")
 

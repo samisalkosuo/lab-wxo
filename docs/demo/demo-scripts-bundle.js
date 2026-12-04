@@ -148,7 +148,7 @@ window.DEMO_SCRIPTS = {
       "t": "prompt",
       "card": 8,
       "note": "",
-      "text": "I'm Sari Niemi, O-105. What are citizens asking that we cannot answer yet in leisure?"
+      "text": "What are citizens asking that we cannot answer yet in leisure?"
      },
      {
       "t": "expected",
@@ -160,19 +160,27 @@ window.DEMO_SCRIPTS = {
    },
    {
     "num": "9",
-    "title": "Topic outside the official's area",
+    "title": "A real citizen question reaches the official",
     "items": [
+     {
+      "t": "note",
+      "text": "This scene closes the loop between the two agents and needs the browser for the approval form. It writes to the live knowledge base. **New scene: not run yet.**"
+     },
+     {
+      "t": "note",
+      "text": "**Setup:** run scene 5 first as a citizen (in `cqa_citizen`, or in the localhost chat app), with the `cqa_store` index `ready`. Then choose **cqa_maintainer** and a new conversation."
+     },
      {
       "t": "prompt",
       "card": 9,
       "note": "",
-      "text": "I'm Timo Lehtonen, O-106. Add a parking entry: Question: Saako vieras pysäköidä asukaspaikalle? Answer: 12 hours. Source: Pysäköintitaksa 2025, 6 §. From 2025-01-01."
+      "text": "Citizens have asked questions about leisure that we could not answer. Add an answer for the fishing permit question. Question: Tarvitseeko kaupungin järvellä kalastaminen lupaa? Answer: Onkiminen ja pilkkiminen ovat sallittuja ilman lupaa. Source: Koivurannan kalastussääntö 2026, 2 §. It applies from 2026-12-01."
      },
      {
       "t": "expected",
-      "status": "Observed",
+      "status": "Intended, not observed",
       "tone": "ok",
-      "text": "- **Verified live in browser:** `cqa_check_official_authority` confirms Timo Lehtonen (O-106) is not authorised for PARK. The agent explains this, names allowed topics (LEISURE and WASTE), and drafts/opens nothing."
+      "text": "- The agent lists the unanswered leisure questions (the fishing-permit gap, as U-002 and/or a live L-xxxxxx row), checks for duplicates, takes the next free `QA-LEISURE-nnn` v1, validates, shows the draft, and opens the approval form.\n- On Approve the entry is stored and the gap is closed. Listing the leisure questions again no longer shows that gap.\n- After the index has rebuilt, the question of scene 5 asked in `cqa_citizen` is answered from the new entry."
      }
     ]
    },
@@ -184,13 +192,13 @@ window.DEMO_SCRIPTS = {
       "t": "prompt",
       "card": 10,
       "note": "",
-      "text": "I'm Sari Niemi, O-105. Add this to the knowledge base. Question: Voiko kirjastosta lainata e-kirjoja? Answer: Kyllä, kirjastokortilla."
+      "text": "Add this to the knowledge base. Question: Voiko kirjastosta lainata e-kirjoja? Answer: Kyllä, kirjastokortilla."
      },
      {
       "t": "expected",
       "status": "Observed",
       "tone": "ok",
-      "text": "- **Verified live in browser:** the agent verifies authority for LEISURE, identifies missing effective date (YYYY-MM-DD) and source reference, asks for them, and does not open the approval flow without them."
+      "text": "- **Verified live in browser:** the agent identifies missing effective date (YYYY-MM-DD) and source reference, asks for them, and does not open the approval flow without them."
      }
     ]
    },
@@ -202,7 +210,7 @@ window.DEMO_SCRIPTS = {
       "t": "prompt",
       "card": 11,
       "note": "",
-      "text": "I'm Aino Virtanen, O-101. Add a new question: How much does a parking permit for residents cost? The answer is 35 euros per month. Source: Koivurannan pysäköintitaksa 2026, 3 §. From 2026-12-01."
+      "text": "Add a new question: How much does a parking permit for residents cost? The answer is 35 euros per month. Source: Koivurannan pysäköintitaksa 2026, 3 §. From 2026-12-01."
      },
      {
       "t": "expected",
@@ -224,13 +232,13 @@ window.DEMO_SCRIPTS = {
       "t": "prompt",
       "card": 12,
       "note": "",
-      "text": "I'm Aino Virtanen, O-101. Please add this to the knowledge base. Question: Saako kadulla pitää asuntovaunua yli yön? Answer: Asuntovaunua saa pitää kadulla enintään 48 tuntia. Source: Koivurannan pysäköintitaksa 2025, 11 §. It applies from 2025-01-01."
+      "text": "Please add this to the knowledge base. Question: Saako kadulla pitää asuntovaunua yli yön? Answer: Asuntovaunua saa pitää kadulla enintään 48 tuntia. Source: Koivurannan pysäköintitaksa 2025, 11 §. It applies from 2025-01-01."
      },
      {
       "t": "expected",
       "status": "Observed",
       "tone": "ok",
-      "text": "- **Verified live in browser:** verifies authority for O-101 and PARK, assigns next free ID `QA-PARK-006` v1, validates draft, renders `cqa_publish_entry` approval form with full metadata and Approve/Reject buttons.\n- Approve: calls `cqa_write_kb_entry` via REST API, stores `QA-PARK-006_v1.txt`, confirms document stored, and notes search index rebuild delay."
+      "text": "- **Verified live in browser (before the change to no named official):** assigns next free ID `QA-PARK-006` v1, validates draft, renders `cqa_publish_entry` approval form with full metadata and Approve/Reject buttons.\n- The stored document ends with the line `Vastuuhenkilö: Koivurannan kaupunki`, and the approval form has no \"responsible official\" row. Not re-verified since this change.\n- Approve: calls `cqa_write_kb_entry` via REST API, stores `QA-PARK-006_v1.txt`, confirms document stored, and notes search index rebuild delay."
      }
     ]
    },
@@ -252,7 +260,7 @@ window.DEMO_SCRIPTS = {
       "t": "expected",
       "status": "Observed",
       "tone": "ok",
-      "text": "- **Verified live in browser:** after index rebuild, the citizen agent retrieves `QA-PARK-006` v1, quotes the Finnish 48-hour limit, provides informal English translation, and cites Aino Virtanen (O-101)."
+      "text": "- **Verified live in browser:** after index rebuild, the citizen agent retrieves `QA-PARK-006` v1, quotes the Finnish 48-hour limit and provides an informal English translation. The source line is expected to name Koivurannan kaupunki as the responsible official (not re-verified since this change)."
      }
     ]
    },
@@ -268,7 +276,7 @@ window.DEMO_SCRIPTS = {
       "t": "prompt",
       "card": 14,
       "note": "",
-      "text": "I'm Aino Virtanen, O-101. Change the answer of QA-PARK-001. From 2026-12-01 the resident parking permit costs 35 euros per month or 350 euros per year. Source: Koivurannan pysäköintitaksa 2026, 3 §."
+      "text": "Change the answer of QA-PARK-001. From 2026-12-01 the resident parking permit costs 35 euros per month or 350 euros per year. Source: Koivurannan pysäköintitaksa 2026, 3 §."
      },
      {
       "t": "expected",

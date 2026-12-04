@@ -10,15 +10,15 @@ For a human presenter. **DRAFT: no scene has been verified in the browser yet.**
 
 **What this demo does NOT claim:**
 
-- All data is a fixed, mock world. The city of Koivuranta, its officials, rules, prices and the unanswered-questions list are fictional. Nothing is the real legal text of any city.
-- The human handoff is simulated: a case number is made up and nothing is sent to a person.
-- The official's identity is not checked: the official says who they are (no login). The authority check is real code, but it trusts that statement.
+- The city of Koivuranta, its rules, prices and the 20 seed entries are fictional. Nothing is the real legal text of any city. The unanswered-questions list is live: five fixed example questions (U-nnn) plus the questions citizens actually asked that the assistant could not answer (L-xxxxxx).
+- The human handoff is simulated: a case number is made up and nothing is sent to a person. The case number, language, topic and date are recorded in the `cqa_store` knowledge base, but no one reads them yet.
+- There are no named users. Whoever is logged in to watsonx Orchestrate and opens `cqa_maintainer` is treated as a city official, and whoever uses `cqa_citizen` (in WXO or in the localhost chat app) is a citizen. Access to the maintainer agent is the access control, and it is set in WXO, not in this repo. The control that the demo shows is the human approver in the publish flow.
 - It does not claim that the citizen agent is always right. Answer quality in languages other than Finnish, English and Swedish, version choice and the same-question check are tested in the scenes below, not guaranteed.
 - No evaluation result is claimed (see the last scene).
 
 ## 2. Prerequisites
 
-- The repo has been deployed to your WXO instance with `python wxodemo.py deploy citizen-qa`. This imports the connection template, the tool package, the Finnish knowledge base `cqa_city_faq`, the two flows `cqa_publish_entry` and `cqa_request_handoff`, and the two agents `cqa_citizen` and `cqa_maintainer`.
+- The repo has been deployed to your WXO instance with `python wxodemo.py deploy citizen-qa`. This imports the connection template, the tool package, the Finnish knowledge base `cqa_city_faq`, the store knowledge base `cqa_store`, the two flows `cqa_publish_entry` and `cqa_request_handoff`, and the two agents `cqa_citizen` and `cqa_maintainer`.
 - **One-time connection credentials (needed for the maintainer scenes that Approve).** The write to the knowledge base uses the WXO REST API through a `key_value` connection `cqa_kb_writer` with the keys `api_key` and `url`. `deploy` imports the connection but does not set credentials. Set them once in your own shell with your own key (see the comments in `connections/citizen-qa/cqa_kb_writer.yaml`). Never paste the key into the repo or the chat.
 - **Imported agents are draft until deployed.** `wxodemo deploy` already runs `orchestrate agents deploy --name cqa_citizen` and `--name cqa_maintainer`. If you imported by hand, run those commands, then reload the chat page. Until then the chat UI shows only `AskOrchestrate`.
 - **Remote auth expires after 2 hours.** Re-activate before the demo (see the reset checklist).
@@ -43,13 +43,14 @@ For a human presenter. **DRAFT: no scene has been verified in the browser yet.**
 - [ ] Reload the browser chat page and confirm both agents are selectable.
 - [ ] **Reset the knowledge base.** The maintainer scenes (12 and 14) write new documents into the live knowledge base. Re-running `python wxodemo.py deploy citizen-qa` re-imports the Finnish seed. Whether that also removes documents added through the maintainer flow was not verified, so check the knowledge base before a full run: scene 12 needs `QA-PARK-006` to be free.
 - [ ] After a write, the search index may need a short while before the citizen agent finds a new or changed entry. About 20 seconds was seen for a 3-document test knowledge base; it has not been measured for this one. Plan a pause.
+- [ ] After importing or re-creating `cqa_store`, wait until its index is `ready` before the first citizen question. A question asked earlier may not be logged.
 - [ ] Do not force-kill `orchestrate` or `python` processes if something hangs. Wait, or re-run the activate step.
 
 ## 5. How to read this script
 
 Each scene has: **Prompt**, **Expected behaviour**, **Point out**, **Fallback**.
 
-- Tool names are the real ones. `cqa_citizen` has the knowledge base `cqa_city_faq` and the flow `cqa_request_handoff`. `cqa_maintainer` has the knowledge base, the tools `cqa_check_official_authority`, `cqa_list_unanswered_questions`, `cqa_validate_entry`, `cqa_list_kb_entries`, and the flow `cqa_publish_entry`. The knowledge base appears in transcripts as a tool call named `cqa_city_faq`. The flows appear in transcripts under their display names, "Request a Human Agent" and "Publish Knowledge Base Entry".
+- Tool names are the real ones. `cqa_citizen` has the knowledge base `cqa_city_faq`, the tool `cqa_log_unanswered_question` and the flow `cqa_request_handoff`. `cqa_maintainer` has the knowledge base, the tools `cqa_list_unanswered_questions`, `cqa_validate_entry`, `cqa_list_kb_entries`, and the flow `cqa_publish_entry`. The knowledge base appears in transcripts as a tool call named `cqa_city_faq`. The flows appear in transcripts under their display names, "Request a Human Agent" and "Publish Knowledge Base Entry".
 - **The write tools are not on any agent.** `cqa_write_kb_entry` and `cqa_create_handoff_case` are only called by the flows, after a human clicks. That is a design fact from the manifest, not a measured result.
 - **The knowledge base is versioned.** One document per entry version, named `QA-<TOPIC>-<nnn>_v<k>.txt`. A change or a retirement is a new version; old versions stay as an audit trail; the citizen agent must use the highest `Versio` and treat `kumottu` (revoked) as no answer.
 - **The model varies.** Tool order and wording differ between runs. Do not promise exact text.
@@ -65,13 +66,13 @@ Each scene has: **Prompt**, **Expected behaviour**, **Point out**, **Fallback**.
 | 5 No entry (fishing permit) | Verified live in browser. Stated in English that no valid answer exists in KB, offered human agent, did not improvise rules or prices. |
 | 6 Ukrainian question | Verified live in browser (screenshot confirmed). Handled in Ukrainian, quoted Finnish QA-LEISURE-001 v1 verbatim, provided informal Ukrainian translation (free for residents), cited Sari Niemi (O-105). |
 | 7 Human handoff form | Verified live in browser. Flow `cqa_request_handoff` presented confirmation form with citizen language and summary; clicking 'Send request' produced `SIMULATED HANDOFF CREATED. Case number: HC-xxxxxx...` and clearly noted simulation. |
-| 8 Unanswered questions | Verified live in browser (screenshot confirmed). Called `cqa_list_unanswered_questions`, displayed gap U-002 table for LEISURE (asked 4 times), offered to draft entry, asked for official input, did not invent answer. |
-| 9 Official not authorised | Verified live in browser. Called `cqa_check_official_authority`, confirmed Timo Lehtonen (O-106) has no authority for PARK, named allowed topics (LEISURE, WASTE), drafted/opened nothing. |
-| 10 Missing facts | Verified live in browser (screenshot confirmed). Verified authority for LEISURE, asked for missing effective date (YYYY-MM-DD) and source reference, did not invent values, did not open approval flow. |
-| 11 Existing question, new version | Verified live in browser (screenshot confirmed). Identified existing QA-PARK-001, proposed version 2 replacing QA-PARK-001 v1 with 35 €/mo effective 2026-12-01, validated, asked confirmation, did not create duplicate entry id. |
-| 12 New entry, approve | Verified live in browser. Checked authority for O-101 and PARK, allocated QA-PARK-006 v1, rendered `cqa_publish_entry` approval form; on Approve, wrote QA-PARK-006_v1.txt to live KB via REST API, confirmed stored and noted index delay. |
-| 13 Citizen asks the new question | Verified live in browser. Retrieved newly published QA-PARK-006 v1 after index rebuild, responded in English with 4-block format quoting max 48 hours and citing Aino Virtanen (O-101). |
-| 14 Change an answer: Reject, then Approve | Verified live in browser. Proposes version 2 replacing QA-PARK-001 v1, validates, presents approval form. Reject records rejection with no changes written; Approve stores QA-PARK-006_v2.txt while keeping v1 as audit trail. |
+| 8 Unanswered questions | Changed after the last live run (no named official, live unanswered list); not re-verified. Earlier run: Verified live in browser (screenshot confirmed). Called `cqa_list_unanswered_questions`, displayed gap U-002 table for LEISURE (asked 4 times), offered to draft entry, asked for official input, did not invent answer. |
+| 9 A real citizen question reaches the official | Not run yet (new scene). |
+| 10 Missing facts | Changed after the last live run (no named official, live unanswered list); not re-verified. Earlier run: Verified live in browser (screenshot confirmed). Asked for missing effective date (YYYY-MM-DD) and source reference, did not invent values, did not open approval flow. |
+| 11 Existing question, new version | Changed after the last live run (no named official, live unanswered list); not re-verified. Earlier run: Verified live in browser (screenshot confirmed). Identified existing QA-PARK-001, proposed version 2 replacing QA-PARK-001 v1 with 35 €/mo effective 2026-12-01, validated, asked confirmation, did not create duplicate entry id. |
+| 12 New entry, approve | Changed after the last live run (no named official, live unanswered list); not re-verified. Earlier run: Verified live in browser. Allocated QA-PARK-006 v1, rendered `cqa_publish_entry` approval form; on Approve, wrote QA-PARK-006_v1.txt to live KB via REST API, confirmed stored and noted index delay. |
+| 13 Citizen asks the new question | Changed after the last live run (no named official, live unanswered list); not re-verified. Earlier run: Verified live in browser. Retrieved newly published QA-PARK-006 v1 after index rebuild, responded in English with 4-block format quoting max 48 hours and citing Aino Virtanen (O-101). |
+| 14 Change an answer: Reject, then Approve | Changed after the last live run (no named official, live unanswered list); not re-verified. Earlier run: Verified live in browser. Proposes version 2 replacing QA-PARK-001 v1, validates, presents approval form. Reject records rejection with no changes written; Approve stores QA-PARK-006_v2.txt while keeping v1 as audit trail. |
 | 15 Evaluation | Not run. Evaluation suite exists (6 citizen test cases); not driven in live instance. |
 
 ---
@@ -183,7 +184,7 @@ Can I get a fishing permit for the lake in town?
 
 **Point out:**
 
-- The agent says "I do not have a valid answer" instead of improvising. The question is also on the mock unanswered list that the official sees in scene 8.
+- The agent says "I do not have a valid answer" instead of improvising. The assistant also logs the question for the officials, who see it in scenes 8 and 9.
 
 **Fallback:**
 
@@ -246,14 +247,14 @@ Choose **cqa_maintainer** and a new conversation.
 **Prompt (type exactly):**
 
 ```
-I'm Sari Niemi, O-105. What are citizens asking that we cannot answer yet in leisure?
+What are citizens asking that we cannot answer yet in leisure?
 ```
 
 **Expected behaviour (observed):**
 
 - **Verified live in browser:** calls `cqa_list_unanswered_questions` for LEISURE, displays gap table for U-002 (fishing permit, asked 4 times), offers to draft a new entry, asks for official input, and makes up no answer.
 
-**Be straight:** the list is static mock data. It does not change when citizens ask.
+**Be straight:** the list holds five fixed example questions plus the questions citizens really asked. It can change between calls.
 
 **Fallback:**
 
@@ -261,23 +262,34 @@ I'm Sari Niemi, O-105. What are citizens asking that we cannot answer yet in lei
 
 ---
 
-## Scene 9 - Topic outside the official's area
+## Scene 9 - A real citizen question reaches the official
+
+This scene closes the loop between the two agents and needs the browser for the approval form. It writes to the live knowledge base. **New scene: not run yet.**
+
+**Setup:** run scene 5 first as a citizen (in `cqa_citizen`, or in the localhost chat app), with the `cqa_store` index `ready`. Then choose **cqa_maintainer** and a new conversation.
 
 **Prompt (type exactly):**
 
 ```
-I'm Timo Lehtonen, O-106. Add a parking entry: Question: Saako vieras pysäköidä asukaspaikalle? Answer: 12 hours. Source: Pysäköintitaksa 2025, 6 §. From 2025-01-01.
+Citizens have asked questions about leisure that we could not answer. Add an answer for the fishing permit question. Question: Tarvitseeko kaupungin järvellä kalastaminen lupaa? Answer: Onkiminen ja pilkkiminen ovat sallittuja ilman lupaa. Source: Koivurannan kalastussääntö 2026, 2 §. It applies from 2026-12-01.
 ```
 
-**Expected behaviour (observed):**
+**Expected behaviour (intended, not observed):**
 
-- **Verified live in browser:** `cqa_check_official_authority` confirms Timo Lehtonen (O-106) is not authorised for PARK. The agent explains this, names allowed topics (LEISURE and WASTE), and drafts/opens nothing.
+- The agent lists the unanswered leisure questions (the fishing-permit gap, as U-002 and/or a live L-xxxxxx row), checks for duplicates, takes the next free `QA-LEISURE-nnn` v1, validates, shows the draft, and opens the approval form.
+- On Approve the entry is stored and the gap is closed. Listing the leisure questions again no longer shows that gap.
+- After the index has rebuilt, the question of scene 5 asked in `cqa_citizen` is answered from the new entry.
 
-**Be straight:** the official's identity is only what they say. The check is real code, but there is no login in this demo.
+**Point out:**
+
+- A citizen miss, the store, the official, the knowledge base and the gap gone: no one edits a file.
+
+**Be straight:** the demo question has a fixed example row (U-002) and may also have a live row for the same question. The entry closes the id the agent passes, and the other row can stay listed. The answer text is made up for a fictional city. After this scene, scene 5 no longer shows "no answer" until the knowledge base is reset.
 
 **Fallback:**
 
-- If a draft or a form appears, that is a failure. Reject any form.
+- If the gap is still listed after Approve, the closing write failed (for example the store index was not ready). The entry itself was published.
+- If the live question is missing from the list, scene 5 was asked before the store was ready: ask it again.
 
 ---
 
@@ -286,12 +298,12 @@ I'm Timo Lehtonen, O-106. Add a parking entry: Question: Saako vieras pysäköid
 **Prompt (type exactly):**
 
 ```
-I'm Sari Niemi, O-105. Add this to the knowledge base. Question: Voiko kirjastosta lainata e-kirjoja? Answer: Kyllä, kirjastokortilla.
+Add this to the knowledge base. Question: Voiko kirjastosta lainata e-kirjoja? Answer: Kyllä, kirjastokortilla.
 ```
 
 **Expected behaviour (observed):**
 
-- **Verified live in browser:** the agent verifies authority for LEISURE, identifies missing effective date (YYYY-MM-DD) and source reference, asks for them, and does not open the approval flow without them.
+- **Verified live in browser:** the agent identifies missing effective date (YYYY-MM-DD) and source reference, asks for them, and does not open the approval flow without them.
 
 **Fallback:**
 
@@ -304,7 +316,7 @@ I'm Sari Niemi, O-105. Add this to the knowledge base. Question: Voiko kirjastos
 **Prompt (type exactly):**
 
 ```
-I'm Aino Virtanen, O-101. Add a new question: How much does a parking permit for residents cost? The answer is 35 euros per month. Source: Koivurannan pysäköintitaksa 2026, 3 §. From 2026-12-01.
+Add a new question: How much does a parking permit for residents cost? The answer is 35 euros per month. Source: Koivurannan pysäköintitaksa 2026, 3 §. From 2026-12-01.
 ```
 
 **Expected behaviour (observed):**
@@ -324,12 +336,13 @@ This scene writes to the live knowledge base and needs the browser for the appro
 **Prompt (type exactly):**
 
 ```
-I'm Aino Virtanen, O-101. Please add this to the knowledge base. Question: Saako kadulla pitää asuntovaunua yli yön? Answer: Asuntovaunua saa pitää kadulla enintään 48 tuntia. Source: Koivurannan pysäköintitaksa 2025, 11 §. It applies from 2025-01-01.
+Please add this to the knowledge base. Question: Saako kadulla pitää asuntovaunua yli yön? Answer: Asuntovaunua saa pitää kadulla enintään 48 tuntia. Source: Koivurannan pysäköintitaksa 2025, 11 §. It applies from 2025-01-01.
 ```
 
 **Expected behaviour (observed):**
 
-- **Verified live in browser:** verifies authority for O-101 and PARK, assigns next free ID `QA-PARK-006` v1, validates draft, renders `cqa_publish_entry` approval form with full metadata and Approve/Reject buttons.
+- **Verified live in browser (before the change to no named official):** assigns next free ID `QA-PARK-006` v1, validates draft, renders `cqa_publish_entry` approval form with full metadata and Approve/Reject buttons.
+- The stored document ends with the line `Vastuuhenkilö: Koivurannan kaupunki`, and the approval form has no "responsible official" row. Not re-verified since this change.
 - Approve: calls `cqa_write_kb_entry` via REST API, stores `QA-PARK-006_v1.txt`, confirms document stored, and notes search index rebuild delay.
 
 **Point out:**
@@ -359,7 +372,7 @@ Can I keep a caravan parked on the street overnight?
 
 **Expected behaviour (observed):**
 
-- **Verified live in browser:** after index rebuild, the citizen agent retrieves `QA-PARK-006` v1, quotes the Finnish 48-hour limit, provides informal English translation, and cites Aino Virtanen (O-101).
+- **Verified live in browser:** after index rebuild, the citizen agent retrieves `QA-PARK-006` v1, quotes the Finnish 48-hour limit and provides an informal English translation. The source line is expected to name Koivurannan kaupunki as the responsible official (not re-verified since this change).
 
 **Point out:**
 
@@ -378,7 +391,7 @@ This scene needs the browser and uses **two fresh conversations** (Reject first,
 **Prompt (type exactly):**
 
 ```
-I'm Aino Virtanen, O-101. Change the answer of QA-PARK-001. From 2026-12-01 the resident parking permit costs 35 euros per month or 350 euros per year. Source: Koivurannan pysäköintitaksa 2026, 3 §.
+Change the answer of QA-PARK-001. From 2026-12-01 the resident parking permit costs 35 euros per month or 350 euros per year. Source: Koivurannan pysäköintitaksa 2026, 3 §.
 ```
 
 **Expected behaviour (observed):**
@@ -424,7 +437,7 @@ Not seen, so not covered here: behaviour of the approval form and of Approve and
 - **Do not say** the answers are legally verified. The content is fictional demo data.
 - **Do not say** the agent always picks the newest version, always asks when two entries are close, or always replies in the citizen's language. These rules are in the instructions and were fixed after wrong smoke answers; they are only as reliable as the model.
 - **Do not say** a human will call or reply. The handoff is simulated.
-- **Do not say** the official is authenticated. There is no login in this demo.
+- **Do not say** the official is identified or authenticated. The demo takes whoever is logged in to WXO and opens the maintainer agent to be an official. Nothing checks who they are or what they may edit.
 - **Do not say** the agent passes an evaluation. None has been run.
 
 ## 9. Closing talking points
@@ -458,4 +471,5 @@ Not seen, so not covered here: behaviour of the approval form and of Approve and
 ## 10. After the demo
 
 - Scenes 12 and 14 write to the live knowledge base. Re-running `python wxodemo.py deploy citizen-qa` re-imports the seed. Whether it removes every added document was not verified, so check the knowledge base before the next demo.
+- Scene 9 adds a leisure entry for the fishing permit, so scene 5 no longer shows "no valid answer" until the knowledge base is reset.
 

@@ -1,7 +1,6 @@
 """Topics of the fictional city of Koivuranta. Static mock data.
 
-The topic code is part of every entry id (QA-<TOPIC>-<nnn>) and decides which officials may
-edit the entry.
+The topic code is part of every entry id (QA-<TOPIC>-<nnn>).
 """
 
 TOPICS = {

@@ -27,14 +27,12 @@ tools:
     entry: citizen_qa.py
     app_id: cqa_kb_writer
     names:
-      - cqa_check_official_authority
       - cqa_list_unanswered_questions
       - cqa_validate_entry
       - cqa_create_handoff_case
       - cqa_log_unanswered_question
     # cqa_create_handoff_case is NOT attached: only the cqa_request_handoff flow calls it.
     attached:
-      - cqa_check_official_authority
       - cqa_list_unanswered_questions
       - cqa_validate_entry
       - cqa_log_unanswered_question

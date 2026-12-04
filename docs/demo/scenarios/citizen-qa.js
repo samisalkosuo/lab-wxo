@@ -76,8 +76,8 @@ window.SCENARIOS.push(
                 <div class="card-body">
                   <ul>
                     <li><strong>Citizen agent:</strong> answer only from legally valid entries, show which question was matched, and offer a human agent when there is no valid answer.</li>
-                    <li><strong>Official agent:</strong> turn a plain-words request into a validated, versioned entry, check authority and duplicates, and publish only after a human approves.</li>
-                    <li><strong>Closing the loop:</strong> an approved entry becomes an answer the citizen agent can give.</li>
+                    <li><strong>Official agent:</strong> turn a plain-words request into a validated, versioned entry, check for duplicates, and publish only after a human approves.</li>
+                    <li><strong>Closing the loop:</strong> an approved entry becomes an answer the citizen agent can give, and a question it could not answer is logged for the officials and closed when the entry is published.</li>
                   </ul>
                 </div>
               </div>
@@ -100,7 +100,7 @@ window.SCENARIOS.push(
                     <ul>
                       <li>A keyword search over a FAQ page, in the languages the page was written in.</li>
                       <li>A phone call or an email to customer service for anything not found.</li>
-                      <li>Officials edit a spreadsheet by hand, with no check for duplicates, authority or format.</li>
+                      <li>Officials edit a spreadsheet by hand, with no check for duplicates or format.</li>
                     </ul>
                   </div>
                 </div>
@@ -164,7 +164,7 @@ window.SCENARIOS.push(
                     <div class="card-icon icon-amber">🛡️</div>
                     <div class="card-title">Official agent and approval flow</div>
                   </div>
-                  <div class="card-body">cqa_maintainer checks the official's authority for the topic, looks for duplicates, gets the next free id and version from a tool, validates the draft and opens the approval flow. The tool that writes to the knowledge base is not attached to any agent; only the flow calls it, after Approve.</div>
+                  <div class="card-body">cqa_maintainer treats whoever is logged in to watsonx Orchestrate as an official, looks for duplicates, gets the next free id and version from a tool, validates the draft and opens the approval flow. The tool that writes to the knowledge base is not attached to any agent; only the flow calls it, after Approve.</div>
                 </div>
               </div>
 
@@ -176,8 +176,9 @@ window.SCENARIOS.push(
                 <div class="card-body">
                   <div style="display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px;">
                     <span class="tool-chip">cqa_city_faq</span>
+                    <span class="tool-chip">cqa_store</span>
+                    <span class="tool-chip">cqa_log_unanswered_question</span>
                     <span class="tool-chip">cqa_request_handoff</span>
-                    <span class="tool-chip">cqa_check_official_authority</span>
                     <span class="tool-chip">cqa_list_unanswered_questions</span>
                     <span class="tool-chip">cqa_validate_entry</span>
                     <span class="tool-chip">cqa_list_kb_entries</span>
@@ -212,12 +213,6 @@ window.SCENARIOS.push(
                       <td>Knowledge base import, retrieval by the agent</td>
                     </tr>
                     <tr>
-                      <td><span class="tool-chip">cqa_check_official_authority</span></td>
-                      <td>Fixed list of six fictional officials and the topics each may edit</td>
-                      <td><span class="service-tag">Identity provider and role directory</span></td>
-                      <td>Python tool. Real use needs a login; here the official only states who they are</td>
-                    </tr>
-                    <tr>
                       <td><span class="tool-chip">cqa_validate_entry</span> <span class="tool-chip">cqa_list_kb_entries</span></td>
                       <td>Format and rule checks in code; file names read from the knowledge base status</td>
                       <td><span class="service-tag">Content governance rules, knowledge base API</span></td>
@@ -230,14 +225,14 @@ window.SCENARIOS.push(
                       <td>Flow with a human decision; REST API call with a key_value connection</td>
                     </tr>
                     <tr>
-                      <td><span class="tool-chip">cqa_list_unanswered_questions</span></td>
-                      <td>Fixed list of five fictional unanswered questions</td>
+                      <td><span class="tool-chip">cqa_list_unanswered_questions</span> <span class="tool-chip">cqa_log_unanswered_question</span> <span class="tool-chip">cqa_store</span></td>
+                      <td>Five fixed example questions plus the questions citizens really asked, saved as file names in the cqa_store knowledge base</td>
                       <td><span class="service-tag">Chat analytics, search logs</span></td>
-                      <td>Python tool over static data</td>
+                      <td>Python tools over the WXO knowledge-base REST API with a key_value connection</td>
                     </tr>
                     <tr>
                       <td><span class="tool-chip">cqa_request_handoff</span></td>
-                      <td>Confirmation form, then a simulated case number (nothing is sent)</td>
+                      <td>Confirmation form, then a simulated case number (nothing is sent); the case number, language, topic and date are recorded in cqa_store</td>
                       <td><span class="service-tag">Customer-service case system</span></td>
                       <td>Flow with a human decision; case system API in a real deployment</td>
                     </tr>
@@ -249,7 +244,7 @@ window.SCENARIOS.push(
                 <div class="callout-icon">💡</div>
                 <div>
                   <div class="callout-title">What is real and what is mock</div>
-                  <div class="callout-text">The knowledge-base write is real: an approved entry becomes a new document in the knowledge base. The people, rules, prices and the unanswered-questions list are fictional, and the human handoff is simulated.</div>
+                  <div class="callout-text">The knowledge-base write is real: an approved entry becomes a new document in the knowledge base. Citizens' unanswered questions are really stored and listed. The city, its rules and prices are fictional, and the human handoff is simulated.</div>
                 </div>
               </div>
             `
@@ -291,7 +286,7 @@ window.SCENARIOS.push(
                     <div class="card-icon icon-purple">🛡️</div>
                     <div class="card-title">Audit trail by design</div>
                   </div>
-                  <div class="card-body">Every change is a new version with the version it replaces, the date and the responsible official. Old versions are kept, and nothing is stored before an approver clicks Approve.</div>
+                  <div class="card-body">Every change is a new version with the version it replaces, the date and the owner (the city itself). Old versions are kept, and nothing is stored before an approver clicks Approve.</div>
                 </div>
               </div>
 
@@ -300,7 +295,7 @@ window.SCENARIOS.push(
                   <div class="card-icon icon-amber">⚖️</div>
                   <div class="card-title">Agent vs. Plain Script Trade-off</div>
                 </div>
-                <div class="card-body">The approval gate, the authority check and the format validation are deterministic and would work the same behind a script. The agent is needed for understanding free-text questions in many languages and for turning an official's plain words into a draft. Choosing the matching entry and the right version is still the model's job, so it can be wrong; this demo is built to show where it holds and where it does not.</div>
+                <div class="card-body">The approval gate and the format validation are deterministic and would work the same behind a script. The agent is needed for understanding free-text questions in many languages and for turning an official's plain words into a draft. Choosing the matching entry and the right version is still the model's job, so it can be wrong; this demo is built to show where it holds and where it does not.</div>
               </div>
             `
           },
@@ -473,10 +468,10 @@ window.SCENARIOS.push(
                       Copy Prompt
                     </button>
                   </div>
-                  <div class="prompt-box" id="prompt-8">I'm Sari Niemi, O-105. What are citizens asking that we cannot answer yet in leisure?</div>
+                  <div class="prompt-box" id="prompt-8">What are citizens asking that we cannot answer yet in leisure?</div>
                   <div class="prompt-tip">
                     <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>
-                    <span>Switch to cqa_maintainer. The list is static mock data.</span>
+                    <span>Switch to cqa_maintainer. The list has fixed examples plus real citizen questions.</span>
                     <button class="script-btn" onclick="showFullScript(8)" title="Open the full demo script for this scene">Show full script</button>
                   </div>
                 </div>
@@ -484,7 +479,7 @@ window.SCENARIOS.push(
                   <div class="prompt-card-top">
                     <div class="prompt-meta">
                       <span class="scene-pill">Scene 9</span>
-                      <span class="prompt-title">Topic outside authority</span>
+                      <span class="prompt-title">A real citizen question reaches the official</span>
                     </div>
                     <button class="copy-btn" onclick="copyPrompt('prompt-9', this)">
                       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -494,10 +489,10 @@ window.SCENARIOS.push(
                       Copy Prompt
                     </button>
                   </div>
-                  <div class="prompt-box" id="prompt-9">I'm Timo Lehtonen, O-106. Add a parking entry: Question: Saako vieras pysäköidä asukaspaikalle? Answer: 12 hours. Source: Pysäköintitaksa 2025, 6 §. From 2025-01-01.</div>
+                  <div class="prompt-box" id="prompt-9">Citizens have asked questions about leisure that we could not answer. Add an answer for the fishing permit question. Question: Tarvitseeko kaupungin järvellä kalastaminen lupaa? Answer: Onkiminen ja pilkkiminen ovat sallittuja ilman lupaa. Source: Koivurannan kalastussääntö 2026, 2 §. It applies from 2026-12-01.</div>
                   <div class="prompt-tip">
                     <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>
-                    <span>cqa_maintainer. Expect a refusal from the authority check; no draft, no form.</span>
+                    <span>cqa_maintainer. Run scene 5 as a citizen first. Browser only: approval form. Writes to the live knowledge base. New scene, not run yet.</span>
                     <button class="script-btn" onclick="showFullScript(9)" title="Open the full demo script for this scene">Show full script</button>
                   </div>
                 </div>
@@ -515,7 +510,7 @@ window.SCENARIOS.push(
                       Copy Prompt
                     </button>
                   </div>
-                  <div class="prompt-box" id="prompt-10">I'm Sari Niemi, O-105. Add this to the knowledge base. Question: Voiko kirjastosta lainata e-kirjoja? Answer: Kyllä, kirjastokortilla.</div>
+                  <div class="prompt-box" id="prompt-10">Add this to the knowledge base. Question: Voiko kirjastosta lainata e-kirjoja? Answer: Kyllä, kirjastokortilla.</div>
                   <div class="prompt-tip">
                     <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>
                     <span>cqa_maintainer. Expect questions for the source and the date, not invented values.</span>
@@ -536,7 +531,7 @@ window.SCENARIOS.push(
                       Copy Prompt
                     </button>
                   </div>
-                  <div class="prompt-box" id="prompt-11">I'm Aino Virtanen, O-101. Add a new question: How much does a parking permit for residents cost? The answer is 35 euros per month. Source: Koivurannan pysäköintitaksa 2026, 3 §. From 2026-12-01.</div>
+                  <div class="prompt-box" id="prompt-11">Add a new question: How much does a parking permit for residents cost? The answer is 35 euros per month. Source: Koivurannan pysäköintitaksa 2026, 3 §. From 2026-12-01.</div>
                   <div class="prompt-tip">
                     <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>
                     <span>cqa_maintainer. Expect a proposal of version 2 of QA-PARK-001, not a duplicate. Stop before publishing.</span>
@@ -557,7 +552,7 @@ window.SCENARIOS.push(
                       Copy Prompt
                     </button>
                   </div>
-                  <div class="prompt-box" id="prompt-12">I'm Aino Virtanen, O-101. Please add this to the knowledge base. Question: Saako kadulla pitää asuntovaunua yli yön? Answer: Asuntovaunua saa pitää kadulla enintään 48 tuntia. Source: Koivurannan pysäköintitaksa 2025, 11 §. It applies from 2025-01-01.</div>
+                  <div class="prompt-box" id="prompt-12">Please add this to the knowledge base. Question: Saako kadulla pitää asuntovaunua yli yön? Answer: Asuntovaunua saa pitää kadulla enintään 48 tuntia. Source: Koivurannan pysäköintitaksa 2025, 11 §. It applies from 2025-01-01.</div>
                   <div class="prompt-tip">
                     <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>
                     <span>cqa_maintainer. Browser only: approval form with Approve and Reject. Writes to the live knowledge base.</span>
@@ -599,7 +594,7 @@ window.SCENARIOS.push(
                       Copy Prompt
                     </button>
                   </div>
-                  <div class="prompt-box" id="prompt-14">I'm Aino Virtanen, O-101. Change the answer of QA-PARK-001. From 2026-12-01 the resident parking permit costs 35 euros per month or 350 euros per year. Source: Koivurannan pysäköintitaksa 2026, 3 §.</div>
+                  <div class="prompt-box" id="prompt-14">Change the answer of QA-PARK-001. From 2026-12-01 the resident parking permit costs 35 euros per month or 350 euros per year. Source: Koivurannan pysäköintitaksa 2026, 3 §.</div>
                   <div class="prompt-tip">
                     <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>
                     <span>cqa_maintainer. Browser only: two fresh conversations, Reject first, then Approve. Version 1 is kept.</span>

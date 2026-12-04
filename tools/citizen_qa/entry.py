@@ -11,11 +11,12 @@ import re
 from datetime import date
 
 try:
-    from .data import officials, topics
+    from .data import topics
 except ImportError:
-    from data import officials, topics
+    from data import topics
 
 ENTRY_ID_RE = re.compile(r"^QA-([A-Z]+)-(\d{3})$")
+OWNER = "Koivurannan kaupunki"  # owner of every entry published through the maintainer agent
 STATUSES = ("voimassa", "kumottu")  # in force / revoked
 MAX_FIELD = 2000
 
@@ -93,15 +94,6 @@ def validate(fields: dict) -> dict:
     except ValueError:
         bad("effective_date", "BAD_DATE", "Effective date must be an ISO date, YYYY-MM-DD.")
 
-    owner = officials.find_official(_clean(fields.get("owner_id")))
-    if not owner:
-        bad("owner_id", "UNKNOWN_OFFICIAL",
-            f"Owner must be a known official id or name. Known ids: {', '.join(officials.official_ids())}.")
-    elif topic in topics.TOPICS and not officials.can_edit(owner, topic):
-        bad("owner_id", "NOT_AUTHORISED",
-            f"{owner['name']} ({owner['official_id']}) may not edit topic {topic}. "
-            f"Allowed topics for this official: {', '.join(owner['topics'])}.")
-
     question = _clean(fields.get("question"))
     answer = _clean(fields.get("answer"))
     source = _clean(fields.get("source"))
@@ -124,9 +116,6 @@ def validate(fields: dict) -> dict:
             "status": status,
             "effective_date": eff,
             "topic": topic,
-            "owner_id": owner["official_id"],
-            "owner_name": owner["name"],
-            "owner_unit": owner["unit"],
             "question": question,
             "paraphrases": paraphrases,
             "answer": answer,
@@ -144,7 +133,7 @@ def render(n: dict) -> str:
         f"Tila: {n['status']}",
         f"Voimassa alkaen: {n['effective_date']}",
         f"Aihe: {n['topic']} - {topics.topic_label(n['topic'])}",
-        f"Vastuuhenkilö: {n['owner_name']} ({n['owner_id']}), {n['owner_unit']}",
+        f"Vastuuhenkilö: {OWNER}",
         f"Kysymys: {n['question']}",
         f"Vastaavat kysymykset: {'; '.join(n['paraphrases']) if n['paraphrases'] else '-'}",
         f"Vastaus: {n['answer']}",

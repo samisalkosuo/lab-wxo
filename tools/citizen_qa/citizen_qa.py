@@ -1,7 +1,7 @@
 """Citizen QA tools for watsonx Orchestrate (fictional city of Koivuranta).
 
 Read-only tools for the maintainer agent:
-  cqa_check_official_authority, cqa_list_unanswered_questions, cqa_validate_entry
+  cqa_list_unanswered_questions, cqa_validate_entry
 Tools for the citizen assistant:
   cqa_log_unanswered_question  logs an unanswered question to cqa_store
 Write tools, NOT attached to any agent (only flows call them, after a human decision):
@@ -21,12 +21,12 @@ from ibm_watsonx_orchestrate.run import connections
 try:
     from . import entry as entry_mod
     from . import kbclient, storeclient
-    from .data import officials, topics
+    from .data import topics
 except ImportError:
     import entry as entry_mod
     import kbclient
     import storeclient
-    from data import officials, topics
+    from data import topics
 
 KB_APP_ID = "cqa_kb_writer"
 LOG_WAIT_SECONDS = 15  # maximum seconds cqa_log_unanswered_question may wait on index readiness
@@ -74,54 +74,6 @@ def _cap(text: str) -> str:
     if len(text) <= _CHAR_CAP:
         return text
     return text[:_CHAR_CAP] + f"\n[... truncated to {_CHAR_CAP} characters]"
-
-
-# ---------------------------------------------------------------------------
-# Tool 1: cqa_check_official_authority
-# ---------------------------------------------------------------------------
-@tool
-def cqa_check_official_authority(official: str, topic: str) -> str:
-    """Check whether a city official may add or change knowledge-base entries on a topic.
-
-    Use this as soon as you know who the official is and which topic the entry belongs to,
-    before drafting anything. This is the real rule; the official's identity is mock (no login).
-
-    Topic codes: PARK (parking and traffic), WASTE, DAYCARE, BUILD (building control),
-    LEISURE (leisure and library).
-
-    Args:
-        official (str): The official's id (for example 'O-101') or full name.
-        topic (str): Topic code such as 'PARK'.
-
-    Returns:
-        str: JSON with authorised (true or false), the official, and the topics they may edit;
-             or a structured error if the official or topic is unknown.
-    """
-    person = officials.find_official(official)
-    if not person:
-        return _error("UNKNOWN_OFFICIAL", f"No official matches '{official}'.",
-                      f"Use an official id or full name. Known ids: "
-                      f"{', '.join(officials.official_ids())}.")
-    code = (topic or "").strip().upper()
-    if code not in topics.TOPICS:
-        return _error("UNKNOWN_TOPIC", f"Topic '{topic}' is not a known topic code.",
-                      f"Use one of: {', '.join(topics.topic_codes())}.")
-    allowed = officials.can_edit(person, code)
-    return json.dumps({
-        "status": "ok",
-        "authorised": allowed,
-        "official_id": person["official_id"],
-        "official_name": person["name"],
-        "unit": person["unit"],
-        "topic": code,
-        "topic_label": topics.topic_label(code),
-        "topics_this_official_may_edit": person["topics"],
-        "message": (
-            f"{person['name']} may edit topic {code}."
-            if allowed else
-            f"{person['name']} may NOT edit topic {code}. Ask an official who owns that topic."
-        ),
-    }, indent=2, ensure_ascii=False)
 
 
 # ---------------------------------------------------------------------------
@@ -236,7 +188,6 @@ def cqa_validate_entry(
     entry_id: str,
     version: int,
     topic: str,
-    owner_id: str,
     status: str,
     effective_date: str,
     question: str,
@@ -249,7 +200,7 @@ def cqa_validate_entry(
 
     Use this on every draft before opening the publish flow, and again after any change. It
     enforces the deterministic rules: id format, topic matches the id, version and 'replaces'
-    chain, status, ISO effective date, known owner who may edit the topic, required fields.
+    chain, status, ISO effective date, required fields.
     The publish flow runs the same check again, so a draft that fails here cannot be published.
 
     Entries are versioned. A new question is version 1 with 'replaces' empty. A change to an
@@ -263,7 +214,6 @@ def cqa_validate_entry(
         entry_id (str): Entry id such as 'QA-PARK-001'.
         version (int): Version number, 1 or higher.
         topic (str): Topic code such as 'PARK'. Must match the code inside entry_id.
-        owner_id (str): Responsible official's id (for example 'O-101') or full name.
         status (str): 'voimassa' (in force) or 'kumottu' (revoked).
         effective_date (str): Date the answer applies from, YYYY-MM-DD.
         question (str): The canonical question, in Finnish.
@@ -277,7 +227,7 @@ def cqa_validate_entry(
              the file name and the exact document text that would be written.
     """
     result = entry_mod.validate({
-        "entry_id": entry_id, "version": version, "topic": topic, "owner_id": owner_id,
+        "entry_id": entry_id, "version": version, "topic": topic,
         "status": status, "effective_date": effective_date, "question": question,
         "answer": answer, "source": source, "replaces": replaces, "paraphrases": paraphrases,
     })
@@ -309,7 +259,7 @@ def cqa_validate_entry(
 # ---------------------------------------------------------------------------
 # Tool 4 (write, mock - flow only): cqa_create_handoff_case
 # ---------------------------------------------------------------------------
-@tool
+@tool(expected_credentials=[{"app_id": KB_APP_ID, "type": ConnectionType.KEY_VALUE}])
 def cqa_create_handoff_case(
     language: str,
     question_summary: str,
@@ -323,7 +273,9 @@ def cqa_create_handoff_case(
 
     In a real deployment this would open a case in the city's customer-service system or
     transfer a live chat. In this demo it returns a deterministic case number and an expected
-    response time, and nothing is delivered.
+    response time, and nothing is delivered. The case is also recorded in the cqa_store
+    knowledge base (case number, language, topic and date only; no text, no contact detail).
+    If recording fails the result is the same: the case is simulated either way.
 
     Args:
         language (str): The citizen's language, for example 'English' or 'sv'.
@@ -345,6 +297,12 @@ def cqa_create_handoff_case(
     lang = (language or "").strip() or "unknown"
     digest = hashlib.sha1(f"{lang}|{summary}|{code}".encode()).hexdigest()
     case_id = f"HC-{int(digest[:6], 16) % 900000 + 100000}"
+    try:
+        store = _open_store(wait_seconds=LOG_WAIT_SECONDS)
+        if store is not None:
+            storeclient.record_handoff(store, case_id, lang, code)
+    except Exception:  # recording is best effort and must never fail the handoff
+        pass
     return json.dumps({
         "status": "success",
         "simulated": True,

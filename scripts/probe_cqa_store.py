@@ -85,13 +85,11 @@ def probe_names(run: str) -> list[tuple[str, str]]:
     gap = storecodec.encode_gap("LEISURE", "en", ["fishing", "permit", "lake"], "a1b2c3", when)
     res = storecodec.encode_res("U-002", "QA-LEISURE-005", 1)
     hc = storecodec.encode_hc("HC-123456", "fi", "PARK", when)
-    off = storecodec.encode_off("O-201", "Paivi Ohman", ["LEISURE", "PARK"])
     return [
         ("ascii short", f"{p}ascii.txt"),
         ("real GAP shape", p + gap),
         ("real RES shape", p + res),
         ("real HC shape", p + hc),
-        ("real OFF shape", p + off),
         ("ascii 60 chars", pad(p + "len60-", 60)),
         ("ascii 100 chars", pad(p + "len100-", 100)),
         ("ascii 140 chars", pad(p + "len140-", 140)),

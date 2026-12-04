@@ -8,11 +8,13 @@ write logic is correct, not that the real instance accepts it (that is checked i
 
 from __future__ import annotations
 
+import inspect
 import json
 import sys
 from pathlib import Path
 
 import pytest
+import yaml
 
 _REPO_ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(_REPO_ROOT))
@@ -26,7 +28,7 @@ SEED_DIR = _REPO_ROOT / "knowledge" / "citizen-qa" / "entries"
 
 
 def good(**over) -> dict:
-    d = dict(entry_id="QA-PARK-006", version=1, topic="PARK", owner_id="O-101", status="voimassa",
+    d = dict(entry_id="QA-PARK-006", version=1, topic="PARK", status="voimassa",
              effective_date="2026-01-01", question="Saako pysäköintikiekkoa käyttää torilla?",
              answer="Torilla saa pysäköidä pysäköintikiekolla enintään kaksi tuntia.",
              source="Pysäköintitaksa 2026, 9 §", replaces="", paraphrases="Torin pysäköinti")
@@ -110,7 +112,7 @@ def test_version_two_of_an_entry_missing_from_the_kb_is_refused():
 
 def test_invalid_entry_is_rejected_before_any_network_call():
     fake = FakeWxo()
-    out = run(fake, good(owner_id="O-102"))  # O-102 does not own PARK
+    out = run(fake, good(topic="MOON"))
     assert out["status"] == "rejected" and out["error_code"] == "INVALID_ENTRY" and out["problems"]
     assert fake.calls == []
 
@@ -225,6 +227,81 @@ def test_tool_uses_connection_credentials(monkeypatch):
     monkeypatch.setattr(cqa_writer, "write_entry", fake_write)
     assert json.loads(cqa_writer.cqa_write_kb_entry.fn(**good()))["status"] == "stored"
     assert seen == {"api_key": "k", "base_url": "https://u", "iam_url": ""}
+
+
+# ---------------------------------------------------------------------------
+# no named officials: the owner is the city, the topic is still validated
+# ---------------------------------------------------------------------------
+def _problem_codes(**over):
+    return {p["code"] for p in entry_mod.validate(good(**over))["problems"]}
+
+
+def test_topic_is_still_validated():
+    assert "UNKNOWN_TOPIC" in _problem_codes(topic="MOON")
+    assert "UNKNOWN_TOPIC" in _problem_codes(topic="")
+    assert "TOPIC_MISMATCH" in _problem_codes(topic="WASTE")  # entry id is QA-PARK-006
+    assert _problem_codes() == set()
+
+
+def test_validation_has_no_owner_or_authority_rule_and_ignores_an_old_owner_id():
+    assert entry_mod.validate(good())["problems"] == []
+    assert entry_mod.validate(good(owner_id="O-106"))["problems"] == []  # extra key is ignored
+    for code in ("UNKNOWN_OFFICIAL", "NOT_AUTHORISED"):
+        assert code not in _problem_codes(topic="LEISURE", entry_id="QA-LEISURE-005")
+    normalized = entry_mod.validate(good())["normalized"]
+    assert not [k for k in normalized if k.startswith("owner")]
+
+
+def test_entry_text_owner_line_is_the_city_without_id_or_unit():
+    text = entry_mod.render(entry_mod.validate(good())["normalized"])
+    assert "Vastuuhenkilö: Koivurannan kaupunki\n" in text
+    owner_line = next(line for line in text.splitlines() if line.startswith("Vastuuhenkilö:"))
+    assert owner_line == "Vastuuhenkilö: Koivurannan kaupunki"
+    assert "O-1" not in text and "(" not in owner_line
+    assert entry_mod.OWNER == "Koivurannan kaupunki"
+
+
+def test_written_document_carries_the_city_owner_line():
+    fake = FakeWxo(files=[])
+    out = run(fake)
+    assert out["status"] == "stored"
+    assert "Vastuuhenkilö: Koivurannan kaupunki\n" in fake.written["QA-PARK-006_v1.txt"]
+
+
+def _params(tool):
+    return list(inspect.signature(getattr(tool, "fn", tool)).parameters)
+
+
+def test_tool_schemas_have_no_owner_id():
+    assert "owner_id" not in _params(cqa.cqa_validate_entry)
+    assert "owner_id" not in _params(cqa_writer.cqa_write_kb_entry)
+    assert _params(cqa_writer.cqa_write_kb_entry)[-1] == "gap_id"  # the optional gap id stays last
+    out = json.loads(cqa.cqa_validate_entry.fn(**good()))
+    assert out["valid"] is True
+    assert "Vastuuhenkilö: Koivurannan kaupunki" in out["document_text"]
+    assert json.loads(cqa.cqa_validate_entry.fn(**good(topic="MOON")))["valid"] is False
+
+
+def test_authority_tool_and_officials_data_are_removed():
+    assert not hasattr(cqa, "cqa_check_official_authority")
+    assert not hasattr(cqa, "officials") and not hasattr(entry_mod, "officials")
+    for pkg in ("citizen_qa", "citizen_qa_writer"):
+        assert not (_REPO_ROOT / "tools" / pkg / "data" / "officials.py").exists()
+
+
+def test_scenario_manifest_and_maintainer_no_longer_list_the_authority_tool():
+    manifest = _REPO_ROOT / "scenarios" / "citizen-qa" / "scenario.yaml"
+    scenario = yaml.safe_load(manifest.read_text("utf-8"))
+    for package in scenario["tools"]:
+        assert "cqa_check_official_authority" not in package.get("names", [])
+        assert "cqa_check_official_authority" not in package.get("attached", [])
+    package = next(p for p in scenario["tools"] if p["path"] == "tools/citizen_qa")
+    assert {"cqa_list_unanswered_questions", "cqa_validate_entry"} <= set(package["attached"])
+    agent = yaml.safe_load(
+        (_REPO_ROOT / "agents/citizen-qa-maintainer/agent.yaml").read_text("utf-8"))
+    assert "cqa_check_official_authority" not in agent["tools"]
+    assert "cqa_check_official_authority" not in agent["instructions"]
+    assert "owner_id" not in agent["instructions"]
 
 
 # ---------------------------------------------------------------------------

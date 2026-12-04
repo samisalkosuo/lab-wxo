@@ -93,7 +93,7 @@ def open_gap_ids(fake):
 # ---------------------------------------------------------------------------
 @pytest.mark.parametrize("name", [
     "kbclient.py", "entry.py", "storecodec.py", "storeclient.py",
-    "data/topics.py", "data/officials.py", "data/unanswered.py",
+    "data/topics.py", "data/unanswered.py",
 ])
 def test_writer_package_copies_match_the_citizen_qa_originals(name):
     a = (_REPO_ROOT / "tools" / "citizen_qa" / name).read_bytes()
@@ -123,7 +123,7 @@ def test_entry_stored_then_live_gap_is_resolved_and_leaves_the_open_list():
 def test_entry_stored_then_baseline_gap_is_resolved_and_hidden_from_the_merged_listing():
     fake = TwoKbWxo()
     assert "U-002" in open_gap_ids(fake)
-    out = run(fake, "U-002", good(entry_id="QA-LEISURE-001", topic="LEISURE", owner_id="O-105"))
+    out = run(fake, "U-002", good(entry_id="QA-LEISURE-001", topic="LEISURE"))
     assert out["status"] == "stored" and out["gap_resolved"] is True and out["gap_id"] == "U-002"
     assert "RES_U-002_QA-LEISURE-001_v1.txt" in fake.files["kb-store"]
     ids = open_gap_ids(fake)
@@ -299,6 +299,18 @@ def _flow_input(**over):
     base = dict(entry_id="QA-PARK-006", version=1, gap_id="")
     base.update(over)
     return base
+
+
+def test_flow_schema_form_and_write_mapping_have_no_owner_id():
+    model = _entry_args()
+    assert "owner_id" not in model.model_fields
+    assert "owner_id" not in model.model_json_schema()["properties"]
+    assert model(**good()).entry_id == "QA-PARK-006"
+    source = FLOW_FILE.read_text(encoding="utf-8")
+    assert "owner_id" not in source and "owner_display" not in source
+    tuples = [n for n in ast.walk(_TREE) if isinstance(n, ast.Tuple)
+              and any(isinstance(e, ast.Constant) and e.value == "paraphrases" for e in n.elts)]
+    assert "owner_id" not in [e.value for e in tuples[0].elts]
 
 
 def test_flow_input_schema_accepts_an_optional_gap_id():

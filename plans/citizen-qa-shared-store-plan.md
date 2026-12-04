@@ -1,4 +1,15 @@
-# Plan: Shared store for the Citizen QA scenario (unanswered questions, handoff cases, officials)
+# Plan: Shared store for the Citizen QA scenario (unanswered questions, handoff cases)
+
+> **Revision 2026-12-03 (user decision, see Sub-task 4):** there are no named users any more.
+> The logged-in WXO user of the maintainer agent is assumed to be a city official who may update the
+> knowledge base, and the user of the citizen agent is a citizen (custom chat app or WXO alike).
+> The officials directory, the topic-based authority check and the `OFF_` store records are
+> removed instead of moved to the store; new entries are owned by `Koivurannan kaupunki`. This
+> **supersedes** every statement below about officials, `O-101` to `O-106`, `OFF_` records,
+> `cqa_check_official_authority` and "existing prompts, docs and tests stay unchanged" **for the
+> official/owner part only**. Documentation, slides and evaluation cases for scene 9, scene 10 and
+> CQA-009 are updated in this work, each change shown to the user first (Sub-task 6). Everything
+> else in the "existing scenario stays as is" constraint still holds.
 
 ## Overview
 
@@ -124,8 +135,11 @@ Only two additive sentences, shown to the user for approval before they are comm
    them). The case records only language, topic and date. Default: accept.
 2. **No new tool to read handoff cases back.** They can be seen with
    `orchestrate knowledge-bases status`. Default: not added.
-3. **Additional officials** from the store carry id, name and topics only (no `unit`).
-   Default: accept; baseline officials keep their `unit`.
+3. ~~Additional officials from the store~~ - dropped (see Sub-task 4).
+4. **The 20 seed entry files in `knowledge/citizen-qa/entries/`** keep their named owner line
+   (`Vastuuhenkilö: Aino Virtanen (O-101), ...`), because they are existing data in the legal KB
+   and the citizen agent quotes them in its source line. Only entries published from now on carry
+   `Koivurannan kaupunki`. Changing the seed files is not part of this plan. Default: leave them.
 
 ---
 
@@ -427,23 +441,187 @@ stand-in for the flow object. **The first live run must confirm** the form line 
   after any import or re-creation; otherwise the `RES` write can fail and the gap stays open
   (the entry is still published).
 
-## Sub-task 4: Additional officials from the store
+## Sub-task 4: Remove named officials; the logged-in WXO user is the official (REPLACES the old Sub-task 4)
 
-- **Intent:** Allow ad-hoc officials without a code change, while the six existing officials
-  behave exactly as today.
+**Change of direction (user, 2026-12-03).** A live publish was refused because the named official
+did not match. The user decided: there are no specific users. Whoever is logged in to watsonx
+Orchestrate and uses the maintainer agent **is** a city official who may update the knowledge base;
+whoever uses the citizen agent **is** a citizen, in the custom chat app or in WXO alike. The old
+"additional officials from the store" idea is dropped, and so are `OFF_` records.
+
+**Decisions confirmed with the user**
+- **Owner of new entries:** a fixed generic owner, the city itself: `Koivurannan kaupunki`. No
+  per-person identity, no lookup of the WXO user (not spiked, not needed).
+- **Replace, not keep both:** the official list, the topic-based authority check and the
+  `NOT_AUTHORISED` / `UNKNOWN_OFFICIAL` refusals are removed. Obsolete tests are replaced by new
+  ones (the earlier rule "existing tests unchanged" no longer applies to the owner/authority tests).
+- **Documentation:** the demo script, slides and evaluation cases for scene 9, scene 10 and CQA-009
+  are updated in this work, **each change shown to the user before it is applied** (see Sub-task 6).
+- **Control that remains:** the human approver in the `cqa_publish_entry` approval flow, and the
+  "show the draft and get the official's go-ahead" step in the maintainer prompt. Anyone who can
+  open the maintainer agent in WXO can propose and publish; access to the agent is the access
+  control (set in WXO, not in this repo). Say so honestly in the documentation.
+
 - **Expected outcomes:**
-  - `cqa_check_official_authority` looks in the baseline first, then in `OFF` files from the
-    store; results for `O-101` to `O-106`, unknown official and unknown topic are unchanged.
-  - No agent tool can write officials (the authority check is a control, changed only by an
-    administrator adding a file).
-  - If the store is unreachable the baseline still answers; an unknown id is "unknown official"
-    (fail closed, never authorised).
+  - `cqa_check_official_authority` is removed: from `tools/citizen_qa/citizen_qa.py`, from
+    `names` and `attached` in `scenarios/citizen-qa/scenario.yaml`, and from the maintainer's tool
+    list.
+  - `data/officials.py` (both packages), `find_official`, `can_edit`, `official_ids` and the
+    `OFF_` record type with `merged_officials` in `storecodec.py` / `storeclient.py` (both package
+    copies, kept byte-identical) are removed.
+  - `entry.py` (both package copies, kept byte-identical): no `owner_id` input; the topic code is
+    still validated; the stored text line reads `Vastuuhenkilö: Koivurannan kaupunki` (no id, no
+    unit). `owner_id` is removed from `cqa_validate_entry`, `cqa_write_kb_entry`, the flow's
+    `EntryArgs` and the approval form, and from the maintainer prompt. The existing 20 seed entry
+    files keep their named owners (they are existing data in the legal KB; see open question).
+  - Maintainer prompt (agent YAML, shown to the user before it is applied): remove the "find out
+    who the official is / call `cqa_check_official_authority` / no login in this demo" step, the
+    two "must not" lines about authority and topic, and `owner_id` from the list of fields to
+    collect; replace the "This list is fixed demo data and does not grow during a session" sentence
+    in the unanswered-questions paragraph, which is untrue since Sub-task 2; description line
+    updated to match. Everything else stays.
+  - Citizen agent: no change (it already has no identity concept; the same agent is used by the
+    chat app and by WXO).
+  - New offline tests replace the obsolete owner/authority tests: topic still validated, owner line
+    text, tool and flow schemas have no `owner_id`, the removed tool is absent from the scenario
+    manifest, copies still byte-identical, store codec ignores `OFF_` names.
 - **Todo list:**
-  1. Extend the tool with the store lookup; keep `find_official` / `can_edit` semantics.
-  2. Tests: baseline unchanged, store official found, store down, id clash.
-- **Relevant context:** `tools/citizen_qa/data/officials.py`, `tools/citizen_qa/citizen_qa.py`
-  (`cqa_check_official_authority`), evaluation case CQA-009.
-- **Status:** [ ] pending
+  1. Show the exact maintainer prompt diff and the exact new entry text line to the user; apply
+     only after approval.
+  2. Remove the tool, data and `OFF_` code; update `scenario.yaml`; adjust the flow and write tool.
+  3. Replace the obsolete tests; run ruff on touched files, `python -m pytest -q`,
+     `python wxodemo.py validate citizen-qa`.
+  4. Update the plan with what changed and what Sub-task 6 must cover.
+- **Relevant context:** `tools/citizen_qa/citizen_qa.py` (`cqa_check_official_authority`,
+  `cqa_validate_entry`), `tools/citizen_qa/entry.py` and `tools/citizen_qa_writer/entry.py`
+  (lines 96-103 and 127-147), `tools/*/data/officials.py`, `tools/*/storecodec.py` (`OFF`,
+  line 365), `flows/citizen_qa/cqa_publish_entry.py`, `agents/citizen-qa-maintainer/agent.yaml`,
+  `tests/test_citizen_qa_tools.py` (`good()` and the NOT_AUTHORISED test),
+  `tests/test_citizen_qa_store.py` (OFF tests), `tests/test_citizen_qa_resolve.py`.
+- **Status:** [x] code, prompt and offline tests done (2026-12-03). NOT verified live. The repo-wide
+  `validate` and `tests/test_cli.py::test_real_repo_validates_and_dry_runs_cleanly` fail until
+  Sub-task 6 removes the `cqa_check_official_authority` chip from the slides (see below).
+
+### Sub-task 4 result
+
+**Changed**
+- Removed `cqa_check_official_authority` from `tools/citizen_qa/citizen_qa.py`, from `names` and
+  `attached` in `scenarios/citizen-qa/scenario.yaml`, and from the maintainer's `tools`.
+- Deleted `tools/citizen_qa/data/officials.py` and `tools/citizen_qa_writer/data/officials.py`
+  (with `find_official`, `can_edit`, `official_ids`).
+- `storecodec.py` and `storeclient.py` (both packages, byte-identical): the `OFF_` record type,
+  `encode_off`, `sanitize_name`, `merge_officials` and `merged_officials` are gone. `decode_all`
+  returns only `gaps`, `res` and `hc`; an `OFF_...` file name is not a record and is ignored.
+- `entry.py` (both packages, byte-identical): no `owner_id`; `validate` keeps topic, id, version,
+  `replaces`, status, date and required-field rules (`UNKNOWN_TOPIC`, `TOPIC_MISMATCH` still apply);
+  `OWNER = "Koivurannan kaupunki"`; the stored line is `Vastuuhenkilö: Koivurannan kaupunki`. An
+  `owner_id` key passed by an old caller is ignored (no error).
+- `owner_id` removed from `cqa_validate_entry`, `cqa_write_kb_entry` (the optional `gap_id` is still
+  the last argument and works as before), the flow's `EntryArgs`, the write-node mapping, the
+  approval form (`owner_display` field) and the flow description.
+- `agents/citizen-qa-maintainer/agent.yaml`: the approved diff, applied as shown. The authority
+  step is gone and steps renumbered 1 to 8, `owner_id` and "who is responsible" are not asked for,
+  the two "must not" lines are merged into one without authority, the unanswered-list sentence now
+  says the list holds fixed examples plus questions citizens actually asked and can change between
+  calls, and the description line no longer mentions authority. The `gap_id` sentence is unchanged.
+- `data/topics.py` docstring (both copies): no longer says the topic decides which officials may edit.
+- `scripts/probe_cqa_store.py`: removed the "real OFF shape" probe name (it called `encode_off`).
+  The module docstring on line 20 still lists `OFF` (not changed, only a docstring).
+- `agents/citizen-qa/agent.yaml` (citizen prompt) was **not** changed.
+
+**Citizen prompt dependency (checked, reported, not edited).** Nothing in code parses the owner
+line. The citizen prompt only tells the model to copy `Vastuuhenkilö` from the retrieved document
+into the source line ("Source: ... responsible official <name>, source: <Lähde>", line 99, and
+block 4, line 107). With the new line the model will quote `Koivurannan kaupunki` as the
+responsible official for entries published from now on; the 20 seed entries still quote a person
+with id and unit. No instruction expects the `Name (O-101), Unit` shape, so no prompt change is
+needed for correctness. Optional wording only: the English example in line 99 still says
+"responsible official <name>".
+
+**Tests**
+- `tests/test_citizen_qa_tools.py`: `good()` has no `owner_id`; the O-102 "not authorised" test now
+  uses an unknown topic; new tests: topic still validated (`UNKNOWN_TOPIC`, `TOPIC_MISMATCH`), no
+  owner/authority rule and a stale `owner_id` key ignored, owner line text, the written document
+  carries the line, tool schemas of `cqa_validate_entry` and `cqa_write_kb_entry` have no
+  `owner_id` (`gap_id` stays last), removed tool and `officials` absent, scenario manifest and
+  maintainer YAML free of the removed tool and `owner_id`.
+- `tests/test_citizen_qa_store.py`: OFF round trip, OFF encoder rejections and
+  `merge_officials`/`merged_officials` tests removed; `OFF_...` names are now in the "not a record"
+  list, in the `decode_all` test, and in the total-cap test; new tests that the officials code is
+  gone from both modules and from both `data/` folders, and that an old `OFF_` file does not change
+  the gap listing.
+- `tests/test_citizen_qa_resolve.py`: `data/officials.py` removed from the byte-identical list, the
+  `owner_id="O-105"` argument removed, new test that the flow schema, source, form and write-node
+  mapping have no `owner_id`. `tests/test_citizen_qa_unanswered.py` needed no change.
+- The byte-identical check passes for `kbclient.py`, `entry.py`, `storecodec.py`, `storeclient.py`
+  and `data/topics.py`, `data/unanswered.py`. `knowledge/citizen-qa/entries/` is untouched.
+
+**Checks (offline, 2026-12-03)**
+- `python -m pytest -q`: 719 passed, 1 failed. The failure is
+  `tests/test_cli.py::test_real_repo_validates_and_dry_runs_cleanly`, caused by
+  `python wxodemo.py validate citizen-qa`: "demo: tool-chip names not in scenario.yaml:
+  ['cqa_check_official_authority']". The chip is in `docs/demo/scenarios/citizen-qa.js` (lines 180
+  and 215), which this sub-task was told not to touch. It goes away with Sub-task 6.
+- The four citizen-qa test files: 161 passed.
+- ruff (line length 100) on every changed line: no finding on a line I added except two `I001`
+  import-order findings in `citizen_qa_writer.py` that were already there (I only dropped one name
+  from those import lines); I did not mass-fix existing findings.
+- Not verified live: nothing was deployed or run against watsonx Orchestrate. The first live
+  publish must confirm the approval form (no "Responsible official" row), the stored text line and
+  the maintainer prompt behaviour.
+
+**Leftovers outside docs, evaluation and plans** (all expected): `agents/citizen-qa-maintainer/README.md`
+and `agents/citizen-qa/README.md` (listed for Sub-task 6 below), a docstring note about old `OFF_`
+files in both `storecodec.py` copies, and the new tests that assert the removal.
+
+**Not-yet-updated statements for Sub-task 6** (file and line seen while grepping; nothing below
+was edited):
+
+`docs/demo/citizen-qa-demo.md`
+- 13 (officials/list are "a fixed, mock world"; list is no longer fixed), 15 ("identity is not
+  checked ... authority check is real code"), 52 (maintainer tool list includes
+  `cqa_check_official_authority`; also `cqa_log_unanswered_question` is not mentioned).
+- 63, 66, 73, 89, 136, 204, 362 (seed entries cited with a named person, still true for the seed
+  entries; only 73 and 362 change meaning: QA-PARK-006 is now owned by `Koivurannan kaupunki`).
+- 69 (status row for scene 9), 72 (scene 12 "Checked authority for O-101"), 249 (scene 8 prompt
+  starts "I'm Sari Niemi, O-105"), 256 ("static mock data ... does not change when citizens ask"),
+  269 (scene 9 prompt, Timo Lehtonen O-106), 274 (scene 9 expected result), 276 ("identity is only
+  what they say ... no login"), 289 (scene 10 prompt, Sari Niemi O-105), 307 (scene 11 prompt),
+  327 and 332 (scene 12 prompt and "verifies authority for O-101"), 381 (scene 15 prompt), 427
+  ("Do not say the official is authenticated. There is no login" - still true as a statement about
+  the demo, reword to the new assumption: the logged-in WXO user is taken to be an official).
+  Line 186 ("on the mock unanswered list") is also no longer accurate.
+
+`docs/demo/scenarios/citizen-qa.js`
+- 103 ("no check for duplicates, authority or format" - problem statement, may stay), 180 and 215-218
+  (the `cqa_check_official_authority` chip and its table row: "Fixed list of six fictional
+  officials..."; the chip must go or `validate` keeps failing), 294 ("the responsible official"),
+  prompts 8 (476), 9 (497, whole scene), 10 (518), 11 (539), 12 (560), 14 (602).
+
+`docs/demo/demo-scripts-bundle.js` (generated bundle; follows the script): lines 23, 59, 113 (seed
+citations, may stay), 151, 169 and 175 (scene 9), 187, 205, 227, 233 ("verifies authority for
+O-101 and PARK"), 255, 271.
+
+`evaluation/citizen-qa/ground_truth.json`
+- 3 (description mentions "its officials"; fictional note, may stay), 51 (CQA-001 source line quotes
+  `Aino Virtanen (O-101)`: seed entry, still true), 168-170 and 184 (CQA-007: prompt "I'm Aino
+  Virtanen, O-101", `checks_authority`, tool list), 197 and 208 (CQA-008 prompt and tool list),
+  218-232 (CQA-009, the whole not-authorised case, `cqa_check_official_authority` at 228, "Identity
+  is mock" at 232), 238 and 246 (CQA-010 prompt and tool list), 256 (CQA-011 prompt), 274 and 284
+  and 289 (CQA-012/013 prompts, retire variant and tool list). Check the test case file(s) in
+  `evaluation/citizen-qa/` for the same prompts.
+
+`agents/citizen-qa-maintainer/README.md`: 10 (step "checks the official may edit the topic
+(`cqa_check_official_authority`)"), 13 ("owner" among the missing facts), 21 (tool list), 26-35
+("Demo officials (fictional)" table O-101 to O-106).
+
+`agents/citizen-qa/README.md`: 23 ("Checks authority for a topic" in the maintainer row), 29 ("topic
+authority" among the things that are code), 58 (`cqa_check_official_authority` row), 97 and 99
+("Officials directory and unanswered-question list are static mock data", "There is no login ...
+the topic check is real code, the identity is ..."). Line 8, 15, 42 need no change.
+
+Also stale, not in the plan before: `plans/citizen-qa-plan.md` lines 56 and 189 (history of the
+original scenario; leave as a record or add a "superseded" note).
 
 ## Sub-task 5: Handoff cases are recorded
 
@@ -461,37 +639,132 @@ stand-in for the flow object. **The first live run must confirm** the form line 
   `flows/citizen_qa/cqa_request_handoff.py`.
 - **Status:** [ ] pending
 
-## Sub-task 6: Regression check, deploy and live verification (no documentation edits)
 
-- **Intent:** Show that the existing scenario still behaves as documented, and prove the new
-  path live, without touching existing documentation.
+### Sub-task 5 result
+
+**Status update:** code and offline tests done (2026-12-03). NOT verified live. (The status line
+above still reads "pending"; this section is the current state.)
+
+**Changed**
+- `tools/citizen_qa/citizen_qa.py`, `cqa_create_handoff_case`: now declared with
+  `expected_credentials` for `cqa_kb_writer` (same as the other store tools; `scenario.yaml` already
+  binds `app_id: cqa_kb_writer` for the whole package, so no manifest change). After the case id is
+  computed it calls `storeclient.record_handoff` (waits up to `LOG_WAIT_SECONDS`, 15 s). Any failure,
+  missing connection or store error is swallowed: the returned JSON is identical with or without the
+  store. The docstring says the case is also recorded (case number, language, topic, date only).
+- Idempotent: the case id is derived from language, summary and topic, and `record_handoff` skips an
+  id already in the store.
+- Stored data: only the file name `HC_<num>_<lang>_<TOPIC|NONE>_<date>.txt` with a fixed body. The
+  summary text and the contact detail are never written.
+- Flow `cqa_request_handoff.py`, citizen prompt, scenario manifest: not changed. The tool stays
+  unattached to any agent.
+
+**Tests** (`tests/test_citizen_qa_handoff_record.py`, 9 new): case recorded with the same id and
+topic; result identical with and without the store; repeat writes once; store write failing and
+store missing do not fail the handoff; no topic stored as NONE; invalid input writes nothing; no
+summary or contact text reaches the store; tool keeps the connection and stays unattached.
+
+**Checks (offline)**: `python -m pytest -q`: 728 passed, 1 failed. The failure is still
+`tests/test_cli.py::test_real_repo_validates_and_dry_runs_cleanly`, caused only by the
+`cqa_check_official_authority` slide chip (Sub-task 6). ruff (line length 100) is clean on the new
+test file and on `citizen_qa.py`.
+
+**Live**: not verified. The tool must be re-imported (`deploy` binds the connection). The first
+handoff after import must be run by the user, with the `cqa_store` index `ready`. Nothing reads `HC`
+records yet; they are only visible in the KB's file list.
+
+
+
+## Sub-task 6: Documentation and evaluation update (each change shown first), regression check, live verification
+
+- **Intent:** Bring the demo script, slides and evaluation cases in line with the new behaviour,
+  without changing anything unreviewed, and prove the whole path live.
+- **Rule:** no documentation, slide or evaluation file is edited until the user has seen the exact
+  proposed change for it. Use the `scenario-demo-docs` skill for the demo script and slides.
 - **Expected outcomes:**
-  - `python -m pytest -q` and ruff on touched files pass; existing tests unchanged.
-  - A short list of existing statements that become untrue, for the user to decide on. From the
-    files read so far: `docs/demo/citizen-qa-demo.md` line 13 and line 256 ("static mock data",
-    "does not change when citizens ask"), line 52 (tools of `cqa_citizen`), the tool docstring
-    that says static (code, updated in Sub-task 2). **None of these are edited without the user's
-    approval**; the user may also choose to leave them.
-  - Existing evaluation cases are untouched. New evaluation cases (citizen miss is logged and
-    listed, published entry closes its gap) are proposed to the user as new files only if they
-    want them; `ground_truth.json` is not edited unless the user agrees.
-  - The user deploys and runs the existing scenes (they must behave as before), then the new
-    path: ask an unanswerable question in `apps/citizen-chat`, list it as the maintainer, publish
-    an entry for it, confirm it no longer appears. Only the user's report marks this verified.
+  - **Scene 9 (official not authorised)** is removed or replaced (it described the refusal that no
+    longer exists); **scene 10 (missing facts)** loses the "verifies authority" wording but keeps
+    the missing-fields behaviour; **CQA-009** in `evaluation/citizen-qa/ground_truth.json` and its
+    test case file are removed or replaced the same way; prompts that start "I'm Aino Virtanen,
+    O-101..." in the demo script and ground truth are rewritten without a named person. Slides in
+    `docs/demo/scenarios/citizen-qa.js` and the bundle `docs/demo/demo-scripts-bundle.js` follow the
+    script. `agents/citizen-qa-maintainer/README.md` and `agents/citizen-qa/README.md` are
+    checked for the same statements.
+  - **Other statements that are untrue since the store work**, proposed one by one:
+    `docs/demo/citizen-qa-demo.md` lines 13, 14, 15, 52, 254-256, 276, 427 (static mock data,
+    simulated handoff wording, "identity is not checked / no login", tools of the maintainer, the
+    list "does not change when citizens ask").
+  - New evaluation cases (a citizen miss is logged and listed; a published entry closes its gap)
+    are proposed as new files only if the user wants them.
+  - `python -m pytest -q`, ruff on touched files and `python wxodemo.py validate citizen-qa` pass.
+  - The user deploys and runs the live path: ask an unanswerable question in `apps/citizen-chat`,
+    list it as the maintainer, publish an entry for it, confirm it no longer appears, ask the
+    citizen the new question. Only the user's report marks this verified.
 - **Todo list:**
-  1. Run the repo checks; report the result.
-  2. Present the list of documentation statements to the user and wait for a decision.
-  3. Ask the user whether to add new evaluation cases; add only if yes.
+  1. List every affected statement with file and line, grouped by scene; wait for the user's
+     decision per group.
+  2. Apply the approved changes one group at a time, showing each diff first.
+  3. Run the repo checks; report the result.
   4. Ask the user to deploy and run the existing and new scenes and report.
 - **Relevant context:** `evaluation/citizen-qa/` (text-judged cases, tool calls not pinned),
-  `docs/demo/citizen-qa-demo.md`, `docs/demo/scenarios/citizen-qa.js`, `scenarios/citizen-qa/scenario.yaml`.
+  `docs/demo/citizen-qa-demo.md`, `docs/demo/scenarios/citizen-qa.js`,
+  `docs/demo/demo-scripts-bundle.js`, `scenarios/citizen-qa/scenario.yaml`,
+  `.bob/skills/scenario-demo-docs/SKILL.md`.
 - **Status:** [ ] pending
 
 ---
 
+### Sub-task 6 result (offline part done 2026-12-03; live part pending the user)
+
+**Applied, each group shown to and approved by the user first**
+- **Group A** `docs/demo/citizen-qa-demo.md`: the "does NOT claim" bullets (live unanswered list,
+  handoff recorded in `cqa_store`, no named users), the deploy list (`cqa_store`), a reset-checklist
+  item (wait for the `cqa_store` index), the tool list (no authority tool; citizen has
+  `cqa_log_unanswered_question`), scene 5 and 8 wording, and the "Do not say" line.
+- **Groups B and C**: the demo script's prompts for scenes 8, 10, 11, 12 and 14 lost the named
+  person; "verifies authority" removed; scene 12 and 13 state the owner line
+  `Vastuuhenkilö: Koivurannan kaupunki` as not re-verified; status rows 8 to 14 say "Changed after
+  the last live run ... not re-verified"; **scene 9 replaced** by "A real citizen question reaches
+  the official" (new prompt about the fishing permit, marked not run yet); section 10 notes that
+  scene 9 changes scene 5's outcome.
+- **Slides** `docs/demo/scenarios/citizen-qa.js`: same prompts and scene 9, the authority chip and
+  table row removed, `cqa_store` and `cqa_log_unanswered_question` added, mock/real wording updated.
+  Bundle rebuilt with `python docs/demo/build-demo-scripts-bundle.py`.
+- **Evaluation** `evaluation/citizen-qa/ground_truth.json`: prompts without a named person,
+  authority tool removed from expected tools, CQA-011 notes updated, **CQA-009 replaced** by the
+  citizen-question-reaches-the-official case (not run yet). No test-case file needed a change (they
+  are citizen-only).
+- **READMEs** `agents/citizen-qa-maintainer/README.md` and `agents/citizen-qa/README.md`: authority
+  step, officials table and "static mock data / no login" statements replaced.
+- Not changed: the 20 seed entries (they keep named owners, so scenes 1, 3 and 6 still cite
+  Aino Virtanen, Mikko Laine and Sari Niemi); `plans/citizen-qa-plan.md` (history).
+
+**Checks (offline)**: `python -m pytest -q`: 729 passed. `python wxodemo.py validate`: all
+scenarios ok, including `citizen-qa`. ruff (line length 100) clean on the new test file.
+
+**A note on process**: the first attempt to apply Group A used several edits on the same file at
+once and only two landed. The rest were re-applied in one script that checks each match, then
+verified by grep (no `O-10x`, authority or "static" text left except the seed-entry citations).
+
+**Still to do by the user (live; nothing below is verified)**
+1. Before the real deploy: `orchestrate knowledge-bases remove --name cqa_store` to clear the 16
+   `PROBE_072133_*` files. Then `python wxodemo.py deploy citizen-qa`, and wait until the `cqa_store`
+   index is `ready` (check with the `/status` call or `scripts/probe_cqa_store.py`).
+2. Redeploy also re-imports the changed tools (`cqa_create_handoff_case` now needs the connection),
+   the maintainer agent (new prompt) and the flow (no `owner_id`).
+3. Run the live path: scene 5 as a citizen (or in `apps/citizen-chat`), scene 8 (the miss is listed),
+   scene 9 (publish an entry for it; the gap disappears), scene 5 again after the index rebuilds
+   (now answered), scene 7 (handoff; a `HC_...` file appears in `cqa_store`), scene 12 (approval
+   form has no responsible-official row; stored text ends with `Koivurannan kaupunki`).
+4. Report what happened, including anything that failed. Only that report marks scenes verified.
+
+
+
 ## Out of scope
 
 Reading document bodies back, deleting or editing store records, a separate database or REST
-service, contact details in handoff cases, authentication of officials, any change to
-`apps/citizen-chat`, changes to how entries are added to `cqa_city_faq`, and any edit to
-existing documentation, slides or evaluation files without the user's approval.
+service, contact details in handoff cases, authentication or identification of officials (the
+logged-in WXO user is simply assumed to be an official), reading `wxo_user_name` or
+`wxo_email_id` from the run context, any change to `apps/citizen-chat`, changes to how entries are
+added to `cqa_city_faq` beyond the owner line, and any edit to documentation, slides or evaluation
+files that the user has not seen first.

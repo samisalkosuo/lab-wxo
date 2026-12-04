@@ -6,8 +6,8 @@ tools/citizen_qa_writer: each tool package carries its own copy, the tests check
 Nothing here prints or returns the API key or the token.
 
 Failure policy: a function that WRITES returns a result dict and never raises, so a store
-failure cannot break a conversation; `Store.load()` raises KbError, and `merged_gaps` /
-`merged_officials` catch it and fall back to the baseline in the code.
+failure cannot break a conversation; `Store.load()` raises KbError, and `merged_gaps` catches it
+and falls back to the baseline in the code.
 """
 
 import re
@@ -191,9 +191,3 @@ def merged_gaps(store: Store | None, topic: str = "", limit: int = 10) -> tuple[
     """(rows, store_ok). With the store down or None the rows are the baseline alone."""
     decoded, ok = _decoded_or_empty(store)
     return storecodec.merge_gaps(decoded, topic, limit), ok
-
-
-def merged_officials(store: Store | None) -> tuple[list[dict], bool]:
-    """(rows, store_ok). With the store down or None the rows are the baseline alone."""
-    decoded, ok = _decoded_or_empty(store)
-    return storecodec.merge_officials(decoded), ok

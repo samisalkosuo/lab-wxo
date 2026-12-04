@@ -22,7 +22,7 @@ sys.path.insert(0, str(_REPO_ROOT))
 from tools.citizen_qa import kbclient as pkg_kbclient  # noqa: E402
 from tools.citizen_qa import storeclient as sc  # noqa: E402
 from tools.citizen_qa import storecodec as codec  # noqa: E402
-from tools.citizen_qa.data import officials, unanswered  # noqa: E402
+from tools.citizen_qa.data import unanswered  # noqa: E402
 
 from test_citizen_qa_tools import FakeWxo  # noqa: E402, I001
 
@@ -167,16 +167,6 @@ def test_hc_round_trip_with_and_without_topic():
     assert none["topic"] is None and none["language"] == "und"
 
 
-def test_off_round_trip_keeps_non_ascii_by_default_and_folds_on_request():
-    name = codec.encode_off("O-201", "Päivi Öhman-Lind", ["leisure", "WASTE"])
-    assert name == "OFF_O-201_LEISURE-WASTE_Päivi-Öhman-Lind.txt"
-    assert codec.decode_name(name) == {"type": "OFF", "official_id": "O-201",
-                                       "name": "Päivi Öhman Lind", "topics": ["LEISURE", "WASTE"]}
-    folded = codec.encode_off("O-201", "Päivi Öhman-Lind", ["leisure", "WASTE"], ascii_fold=True)
-    assert folded == "OFF_O-201_LEISURE-WASTE_Paivi-Ohman-Lind.txt"
-    assert codec.decode_name(folded)["name"] == "Paivi Ohman Lind"
-
-
 @pytest.mark.parametrize("call", [
     lambda: codec.encode_gap("NOPE", "en", ["a"], "a1b2c3", WHEN),
     lambda: codec.encode_gap("PARK", "en", ["aa"], "XYZ", WHEN),
@@ -186,9 +176,6 @@ def test_off_round_trip_keeps_non_ascii_by_default_and_folds_on_request():
     lambda: codec.encode_res("U-001", "QA-PARK-001", 0),
     lambda: codec.encode_hc("HC-12", "en", "", WHEN),
     lambda: codec.encode_hc("HC-123456", "en", "NOPE", WHEN),
-    lambda: codec.encode_off("O-1", "Aa Bb", ["PARK"]),
-    lambda: codec.encode_off("O-201", "Aa Bb", ["NOPE"]),
-    lambda: codec.encode_off("O-201", "1234", ["PARK"]),
 ])
 def test_encoders_reject_invalid_input(call):
     with pytest.raises(ValueError):
@@ -202,7 +189,8 @@ def test_encoders_reject_invalid_input(call):
     "GAP_PARK_en_20261203065658_a1b2c3.txt",           # no slug
     "GAP_PARK_en_20261203065658_a1b2c3_word2.txt",     # digit in slug
     "RES_U-02_QA-PARK-001_v1.txt", "HC_123_en_PARK_20261203.txt",
-    "HC_123456_en_PARK_20261340.txt", "OFF_O-201_NOPE_Aa-Bb.txt", "GAP_PARK_en_x.txt.bak"])
+    "HC_123456_en_PARK_20261340.txt", "GAP_PARK_en_x.txt.bak",
+    "OFF_O-201_PARK_Aino-Virtanen.txt", "OFF_O-201_NOPE_Aa-Bb.txt"])  # OFF_ records are gone
 def test_decode_ignores_names_that_are_not_records(name):
     assert codec.decode_name(name) is None
 
@@ -218,14 +206,15 @@ def test_gap_name_stays_within_the_byte_limit_by_dropping_trailing_words():
         <= codec.MAX_NAME_BYTES
 
 
-def test_decode_all_is_sorted_and_ignores_other_files():
+def test_decode_all_is_sorted_and_ignores_other_files_including_old_off_records():
     names = [codec.encode_res("U-002", "QA-LEISURE-005", 1), "STORE_README.txt",
              codec.encode_hc("HC-123456", "en", "", WHEN),
-             codec.encode_off("O-201", "Aa Bb", ["PARK"]),
+             "OFF_O-201_PARK_Aino-Virtanen.txt",
              codec.encode_gap("PARK", "fi", ["auraus"], "aaaaaa", WHEN), "QA-PARK-001_v1.txt"]
     decoded = codec.decode_all(names)
-    assert [len(decoded[k]) for k in ("gaps", "res", "hc", "off")] == [1, 1, 1, 1]
-    assert codec.decode_all(None) == {"gaps": [], "res": [], "hc": [], "off": []}
+    assert [len(decoded[k]) for k in ("gaps", "res", "hc")] == [1, 1, 1]
+    assert set(decoded) == {"gaps", "res", "hc"}
+    assert codec.decode_all(None) == {"gaps": [], "res": [], "hc": []}
 
 
 def test_document_body_carries_no_question_text():
@@ -398,11 +387,11 @@ def test_cap_on_total_events(monkeypatch):
     assert len(fake.written) == 2
 
 
-def test_total_cap_counts_gap_res_and_hc_but_not_officials_or_other_files():
+def test_total_cap_counts_gap_res_and_hc_but_not_old_off_files_or_other_files():
     decoded = codec.decode_all([
         codec.encode_gap("PARK", "fi", ["auraus"], "aaaaaa", WHEN),
         codec.encode_res("U-001", "QA-PARK-006", 1), codec.encode_hc("HC-123456", "en", "", WHEN),
-        codec.encode_off("O-201", "Aa Bb", ["PARK"]), "STORE_README.txt"])
+        "OFF_O-201_PARK_Aa-Bb.txt", "STORE_README.txt"])
     assert codec.total_events(decoded) == 3
 
 
@@ -427,7 +416,6 @@ def test_merge_without_store_events_equals_the_baseline_exactly():
     rows = codec.merge_gaps(codec.decode_all([]))
     assert rows == unanswered.list_gaps("")
     assert codec.merge_gaps(codec.decode_all([]), "PARK") == unanswered.list_gaps("PARK")
-    assert codec.merge_officials(codec.decode_all([])) == officials.OFFICIALS
 
 
 def test_merge_keeps_baseline_counts_when_the_same_question_is_logged_live():
@@ -461,17 +449,16 @@ def test_merge_sort_rule_limit_and_topic_filter():
     assert codec.merge_gaps(decoded, "DAYCARE") == unanswered.list_gaps("DAYCARE")
 
 
-def test_merge_officials_baseline_wins_an_id_clash_and_store_officials_are_added():
-    decoded = codec.decode_all([
-        codec.encode_off("O-101", "Evil Twin", ["BUILD"]),
-        codec.encode_off("O-201", "Paivi Ohman", ["LEISURE", "PARK"])])
-    rows = codec.merge_officials(decoded)
-    by_id = {o["official_id"]: o for o in rows}
-    assert by_id["O-101"] == officials.OFFICIALS[0]
-    assert by_id["O-201"] == {"official_id": "O-201", "name": "Paivi Ohman", "unit": "",
-                              "topics": ["LEISURE", "PARK"]}
-    assert [o["official_id"] for o in rows[:6]] == officials.official_ids()
-    assert officials.OFFICIALS[0]["topics"] == ["PARK"]  # baseline not mutated
+def test_officials_code_is_gone_from_both_store_modules_and_the_data_package():
+    for mod in (codec, sc):
+        assert not any("official" in name.lower() or "_off" in name.lower() for name in dir(mod))
+    for pkg in ("citizen_qa", "citizen_qa_writer"):
+        assert not (_REPO_ROOT / "tools" / pkg / "data" / "officials.py").exists()
+
+
+def test_old_off_files_in_the_store_do_not_change_gap_listing():
+    decoded = codec.decode_all(["OFF_O-101_PARK_Aino-Virtanen.txt"])
+    assert codec.merge_gaps(decoded) == unanswered.list_gaps("")
 
 
 def test_merged_rows_never_alias_baseline_objects():
@@ -504,14 +491,11 @@ def test_merge_helpers_fall_back_to_baseline_when_listing_fails():
     store = Broken(None, "kb-0")
     rows, ok = sc.merged_gaps(store)
     assert ok is False and rows == unanswered.list_gaps("")
-    offs, ok = sc.merged_officials(store)
-    assert ok is False and offs == officials.OFFICIALS
 
 
 def test_merge_helpers_accept_no_store_at_all():
     assert sc.merged_gaps(None) == (unanswered.list_gaps(""), False)
     assert sc.merged_gaps(None, "PARK", limit=1) == (unanswered.list_gaps("PARK")[:1], False)
-    assert sc.merged_officials(None) == (officials.OFFICIALS, False)
 
 
 def test_write_helpers_return_a_result_instead_of_raising_when_the_write_fails():

@@ -5,7 +5,7 @@ Status: `soon` (built and checked offline only; not yet deployed or verified sce
 Plan: [`plans/citizen-qa-plan.md`](../../plans/citizen-qa-plan.md)  
 Maintainer agent: [`agents/citizen-qa-maintainer`](../citizen-qa-maintainer/README.md)
 
-All content is fictional. The city of Koivuranta, its officials, its rules and its prices are demo data.
+All content is fictional. The city of Koivuranta, its seed owners, its rules and its prices are demo data.
 
 ---
 
@@ -20,13 +20,13 @@ saying in plain words which question and answer to add, change or retire, and a 
 | Agent | Audience | Does | Does NOT have |
 |---|---|---|---|
 | `cqa_citizen` | Citizens, any language | Understands the question, finds the matching entry, quotes the Finnish answer with entry id, version and date, offers a human agent when there is no valid answer | Any tool that writes to the knowledge base |
-| `cqa_maintainer` | City officials | Checks authority for a topic, finds duplicates and conflicts, drafts the entry, validates it, opens the approval flow | The write tool (only the flow calls it) |
+| `cqa_maintainer` | City officials | Lists unanswered questions, finds duplicates and conflicts, drafts the entry, validates it, opens the approval flow | The write tool (only the flow calls it) |
 
 ---
 
 ## Why an Agent (Not a Script)
 
-Not agentic, and not claimed to be: the format, ids, version chain, topic authority and the write itself are
+Not agentic, and not claimed to be: the format, ids, version chain and the write itself are
 deterministic code (`entry.py`, `cqa_validate_entry`, the `cqa_publish_entry` flow).
 
 The agents are justified for the open-ended parts: free text in any language; deciding whether a retrieved
@@ -51,12 +51,17 @@ entries are close; structuring an official's informal request and spotting a dup
 
 ## Tools
 
+### Attached to `cqa_citizen`
+
+| Tool | Purpose |
+|---|---|
+| `cqa_log_unanswered_question` | Logs a question the knowledge base could not answer, as a file name in `cqa_store` (no free text, no digits) |
+
 ### Attached to `cqa_maintainer`
 
 | Tool | Purpose |
 |---|---|
-| `cqa_check_official_authority` | Is this official allowed to edit this topic (mock directory, real rule) |
-| `cqa_list_unanswered_questions` | Static list of questions citizens asked that the city cannot answer |
+| `cqa_list_unanswered_questions` | Fixed example questions plus the questions citizens really asked (open ones only) |
 | `cqa_validate_entry` | Deterministic check of a draft; shows the exact text that would be stored; writes nothing |
 | `cqa_list_kb_entries` | Entry ids and version numbers in the live KB, and the next free id (reads file names only) |
 
@@ -72,7 +77,7 @@ entries are close; structuring an official's informal request and spotting a dup
 | Tool | Called by | Purpose |
 |---|---|---|
 | `cqa_write_kb_entry` | `cqa_publish_entry` | Writes one new version file to `cqa_city_faq` through the WXO REST API; refuses any version that is not the newest stored plus one |
-| `cqa_create_handoff_case` | `cqa_request_handoff` | Mock: returns a case number, delivers nothing |
+| `cqa_create_handoff_case` | `cqa_request_handoff` | Mock: returns a case number, delivers nothing; also records the case in `cqa_store` |
 
 ---
 
@@ -94,10 +99,10 @@ orchestrate connections set-credentials -a cqa_kb_writer --env live  -e api_key=
 
 ## Mock Data And Limitations
 
-- Officials directory and unanswered-question list are **static mock data**. A gap hit during a live run is not
-  added to the list.
-- There is **no login**. The official tells the agent who they are; the topic check is real code, the identity is
-  not. With a single approver, the person approving can be the person asking, so separation of duties is not shown.
+- The unanswered-question list is live: five fixed examples plus the questions citizens asked, stored in the second
+  knowledge base `cqa_store`. After importing `cqa_store`, wait until its index is ready before the first citizen question.
+- There are **no named users**. Whoever is logged in to WXO and opens the maintainer agent is taken to be an official.
+  With a single approver, the person approving can be the person asking, so separation of duties is not shown.
 - The human handoff is **simulated**: a case number is returned and nothing is sent to anyone.
 - The connection holds a WXO API key. Acceptable for a demo; a real deployment would use a least-privilege key.
 - After a write the search index rebuilds; a new entry may not be answerable for a short while. This delay has

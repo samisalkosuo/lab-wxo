@@ -1,15 +1,15 @@
 """File-name codec for the cqa_store knowledge base (standard library only, no network).
 
 The KB API only adds new files and nothing reads a document back, so every record is ONE new
-file and everything a tool needs is in the FILE NAME. Four record types, fields separated by
+file and everything a tool needs is in the FILE NAME. Three record types, fields separated by
 '_' (no field contains '_'; words inside a field are joined with '-'):
 
   GAP_<TOPIC>_<lang>_<yyyymmddhhmmss>_<key>_<word-word-...>.txt   an unanswered-question event
   RES_<gap id>_<entry id>_v<n>.txt                                a resolved event (U-002, L-A1B2C3)
   HC_<nnnnnn>_<lang>_<TOPIC|NONE>_<yyyymmdd>.txt                  a handoff case (HC-nnnnnn)
-  OFF_<O-nnn>_<TOPIC-TOPIC>_<Name-Words>.txt                      an additional official
 
-Files that match none of the patterns (for example the placeholder README) are ignored.
+Files that match none of the patterns (for example the placeholder README, or an old OFF_ file
+from the removed officials record type) are ignored.
 
 ASCII folding: `ASCII_FOLD_DEFAULT` decides whether non-ASCII letters are folded (a-diaeresis to
 a, Cyrillic transliterated) before they go into a file name. The live check (2026-12-03,
@@ -18,8 +18,8 @@ a-diaeresis, o-diaeresis, a-ring and Cyrillic names exactly as sent, so the defa
 (readable, original spelling). Set it to True, or pass `ascii_fold=True`, to fold anyway. Every
 function that writes a name takes `ascii_fold=None` (use the default) so a caller can override.
 
-Baseline data (data/unanswered.py, data/officials.py) is never modified; live rows are added next
-to it and never change a baseline count.
+Baseline data (data/unanswered.py) is never modified; live rows are added next to it and never
+change a baseline count.
 """
 
 import hashlib
@@ -28,9 +28,9 @@ import unicodedata
 from datetime import UTC, datetime
 
 try:
-    from .data import officials, topics, unanswered
+    from .data import topics, unanswered
 except ImportError:
-    from data import officials, topics, unanswered
+    from data import topics, unanswered
 
 ASCII_FOLD_DEFAULT = False  # live check: non-ASCII names are accepted and listed as sent
 MAX_NAME_BYTES = 140       # UTF-8 bytes incl. '.txt'; the live check accepted 255 (ASCII) and 122
@@ -54,8 +54,6 @@ _RES_NAME = re.compile(
     r"RES_(?P<gap>(?:L-[0-9A-F]{6}|U-\d{3}))_(?P<entry>QA-[A-Z]+-\d{3})_v(?P<version>\d+)\.txt")
 _HC_NAME = re.compile(
     r"HC_(?P<num>\d{6})_(?P<lang>[a-z]{2,3})_(?P<topic>[A-Z]+)_(?P<date>\d{8})\.txt")
-_OFF_NAME = re.compile(
-    rf"OFF_(?P<id>O-\d{{3,4}})_(?P<topics>[A-Z]+(?:-[A-Z]+)*)_(?P<name>{_WORD})\.txt")
 
 _EXTRA_FOLD = {"ß": "ss", "ø": "o", "æ": "ae", "œ": "oe", "đ": "d", "ł": "l", "þ": "th", "ð": "d"}
 _CYRILLIC = dict(zip(
@@ -131,12 +129,6 @@ def sanitize_tokens(text: str, ascii_fold: bool | None = None) -> list[str]:
     return tokens
 
 
-def sanitize_name(name: str, ascii_fold: bool | None = None) -> list[str]:
-    """Words of a person's name (case kept, letters only, at most 4 words of 20 characters)."""
-    words = [w[:MAX_TOKEN_CHARS] for w in _LETTERS.findall(fold_text(name, ascii_fold))]
-    return [w for w in words if len(w) >= MIN_TOKEN_CHARS][:4]
-
-
 def normalize_language(language: str) -> str:
     """Two or three lower-case letters: 'Finnish' and 'fi' give 'fi'; anything else gives 'und'."""
     text = fold_text(language, True).strip().lower()
@@ -194,19 +186,6 @@ def encode_hc(case_id: str, language: str, topic: str, when: datetime) -> str:
         f"HC_{match.group(1)}_{normalize_language(language)}_{code}_{when.strftime('%Y%m%d')}.txt")
 
 
-def encode_off(official_id: str, name: str, topic_codes: list[str],
-               ascii_fold: bool | None = None) -> str:
-    if not re.fullmatch(r"O-\d{3,4}", official_id or ""):
-        raise ValueError("official id must look like O-201")
-    codes = [c.strip().upper() for c in topic_codes]
-    if not codes or any(c not in topics.TOPICS for c in codes):
-        raise ValueError("topics must be known topic codes")
-    words = sanitize_name(name, ascii_fold)
-    if not words:
-        raise ValueError("name has no usable letters")
-    return _check_length(f"OFF_{official_id}_{'-'.join(codes)}_{'-'.join(words)}.txt")
-
-
 def body_text(record_type: str) -> str:
     """Document text of a record: fixed, so no question text or personal data reaches the index."""
     return f"cqa_store {record_type} record. The data of this record is in the file name.\n"
@@ -234,19 +213,13 @@ def decode_name(name: str) -> dict | None:
             return None
         return {"type": "HC", "case_id": "HC-" + match["num"], "language": match["lang"],
                 "topic": None if code == "NONE" else code, "date": date}
-    if match := _OFF_NAME.fullmatch(name or ""):
-        codes = [c for c in match["topics"].split("-") if c in topics.TOPICS]
-        if not codes:
-            return None
-        return {"type": "OFF", "official_id": match["id"],
-                "name": " ".join(match["name"].split("-")), "topics": codes}
     return None
 
 
 def decode_all(names) -> dict:
     """Decode every recognised name. Order is by file name, so the result is deterministic."""
-    out: dict = {"gaps": [], "res": [], "hc": [], "off": []}
-    section = {"GAP": "gaps", "RES": "res", "HC": "hc", "OFF": "off"}
+    out: dict = {"gaps": [], "res": [], "hc": []}
+    section = {"GAP": "gaps", "RES": "res", "HC": "hc"}
     for name in sorted(set(names or [])):
         record = decode_name(name)
         if record:
@@ -358,15 +331,3 @@ def merge_gaps(decoded: dict, topic: str = "", limit: int = 10) -> list[dict]:
     rows += open_gap_rows(decoded, topic)
     rows.sort(key=lambda g: (-g["times_asked"], g["gap_id"]))
     return rows[:limit]
-
-
-def merge_officials(decoded: dict) -> list[dict]:
-    """Baseline officials first, then store officials. A baseline id always wins a clash."""
-    rows = [dict(o) for o in officials.OFFICIALS]
-    taken = {o["official_id"] for o in rows}
-    for off in sorted(decoded["off"], key=lambda o: o["official_id"]):
-        if off["official_id"] not in taken:
-            taken.add(off["official_id"])
-            rows.append({"official_id": off["official_id"], "name": off["name"], "unit": "",
-                         "topics": list(off["topics"])})
-    return rows

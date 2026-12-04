@@ -16,12 +16,12 @@ from ibm_watsonx_orchestrate.agent_builder.tools import tool
 from ibm_watsonx_orchestrate.run import connections
 
 try:
-    from .data import officials, topics
+    from .data import topics
     from . import entry as entry_mod
     from . import kbclient
     from . import storeclient
 except ImportError:
-    from data import officials, topics
+    from data import topics
     import entry as entry_mod
     import kbclient
     import storeclient
@@ -199,7 +199,6 @@ def cqa_write_kb_entry(
     entry_id: str,
     version: int,
     topic: str,
-    owner_id: str,
     status: str,
     effective_date: str,
     question: str,
@@ -220,7 +219,6 @@ def cqa_write_kb_entry(
         entry_id (str): Entry id such as 'QA-PARK-001'.
         version (int): Version number. Must be the newest stored version plus one (1 for a new entry).
         topic (str): Topic code such as 'PARK'.
-        owner_id (str): Responsible official's id or full name.
         status (str): 'voimassa' (in force) or 'kumottu' (revoked).
         effective_date (str): Date the answer applies from, YYYY-MM-DD.
         question (str): The canonical question, in Finnish.
@@ -237,7 +235,7 @@ def cqa_write_kb_entry(
              stored: gap_id, gap_resolved (bool) and gap_note.
     """
     fields = {
-        "entry_id": entry_id, "version": version, "topic": topic, "owner_id": owner_id,
+        "entry_id": entry_id, "version": version, "topic": topic,
         "status": status, "effective_date": effective_date, "question": question,
         "answer": answer, "source": source, "replaces": replaces, "paraphrases": paraphrases,
     }
