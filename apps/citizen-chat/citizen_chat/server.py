@@ -137,7 +137,11 @@ def create_app(
                 for event in parser.finish():
                     yield event
 
-                if parser.thread_id:
+                if parser.flow_blocked:
+                    # A flow is paused waiting for input this app cannot give: forget the thread
+                    # so the next message starts a fresh one instead of feeding the paused flow.
+                    session_store.reset(session_id)
+                elif parser.thread_id:
                     session_store.set_thread_id(session_id, parser.thread_id)
             except Exception as exc:  # noqa: BLE001
                 get_logger().error("Chat streaming error: %s", exc, exc_info=True)

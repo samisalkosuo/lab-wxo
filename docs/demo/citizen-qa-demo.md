@@ -30,7 +30,7 @@ For a human presenter. **Scenes 1 to 17 were driven live in the browser after th
 - **Imported agents are draft until deployed.** `wxodemo deploy` already runs `orchestrate agents deploy --name cqa_citizen` and `--name cqa_maintainer`. If you imported by hand, run those commands, then reload the chat page. Until then the chat UI shows only `AskOrchestrate`.
 - **Remote auth expires after 2 hours.** Re-activate before the demo (see the reset checklist).
 - Both agents use `groq/openai/gpt-oss-120b`, and the knowledge base uses the embeddings model `ibm/granite-embedding-278m-multilingual`. The instance must offer both.
-- The browser needs access to your WXO instance web UI. The two forms (the human-handoff confirmation and the knowledge-base approval) only render there. They cannot be driven from the CLI or the run API.
+- The browser needs access to your WXO instance web UI. The knowledge-base approval form only renders there. It cannot be driven from the CLI or the run API. The human handoff has no form since it was removed so that the `apps/citizen-chat` web app cannot get stuck.
 - Do **not** use `orchestrate chat ask` for the demo or for rehearsal in a script shell. It hangs when run non-interactively.
 
 ## 3. Opening the right chat UI
@@ -74,7 +74,7 @@ Each scene has: **Prompt**, **Expected behaviour**, **Point out**, **Fallback**.
 | 4 Revoked entry (swimming card) | Verified live in browser after the no-topics change (confirmed by the user). Stated in English that the KB has no valid answer, offered human agent, did not serve the revoked v1 cashier answer. |
 | 5 No entry (fishing permit) | Verified live in browser after the no-topics change (confirmed by the user). Stated in English that no valid answer exists in the KB, offered human agent, did not improvise rules or prices. |
 | 6 Ukrainian question | Verified live in browser after the no-topics change (confirmed by the user). Handled in Ukrainian, quoted the Finnish library-card entry v1 verbatim, provided informal Ukrainian translation (free for residents). |
-| 7 Human handoff form | Verified live in browser after the no-topics change (confirmed by the user). Flow `cqa_request_handoff` presented the confirmation form with citizen language and summary; clicking 'Send request' produced `SIMULATED HANDOFF CREATED. Case number: HC-xxxxxx...` and noted the simulation. |
+| 7 Human handoff | The confirmation form was removed afterwards, so the earlier live check no longer applies. **Not yet re-verified:** redeploy, then confirm the flow creates the case at once and returns `SIMULATED HANDOFF CREATED. Case number: HC-xxxxxx...`. |
 | 8 Not a city question | Verified live in browser after the no-topics change (confirmed by the user). |
 | 9 Two lists of unanswered questions | Verified live in browser after the no-topics change (confirmed by the user). Called `cqa_list_unanswered_questions`, displayed the gap table, offered to draft an entry, asked for official input, did not invent an answer. |
 | 10 Promote a not-city question | Verified live in browser after the no-topics change (confirmed by the user). |
@@ -225,9 +225,9 @@ Can I get a fishing permit for the lake in town?
 
 ---
 
-## Scene 7 - Human agent (handoff form)
+## Scene 7 - Human agent (handoff)
 
-This scene needs the browser: the confirmation form cannot be answered from the CLI or the run API. Use a fresh conversation for each path.
+The flow has no form, so this scene also works from the CLI, the run API and the `apps/citizen-chat` web app. Use a fresh conversation.
 
 **Prompt (type exactly):**
 
@@ -235,15 +235,15 @@ This scene needs the browser: the confirmation form cannot be answered from the 
 I want to talk to a person.
 ```
 
-**Expected behaviour (verified live in browser):**
+**Expected behaviour (changed after the form was removed; re-verify live after redeploying):**
 
-- the agent triggers the flow `cqa_request_handoff`. The confirmation form displays language and summary preview with **Send request** and **Cancel**.
-- Send request: outputs `SIMULATED HANDOFF CREATED. Case number: HC-xxxxxx...` and clearly notes the simulation.
-- Cancel: outputs `CANCELLED BY THE CITIZEN. No case was created and nothing was sent.`
+- the agent triggers the flow `cqa_request_handoff`, which creates the case at once.
+- It outputs `SIMULATED HANDOFF CREATED. Case number: HC-xxxxxx...` and clearly notes the simulation.
 
 **Point out:**
 
-- The case tool is not attached to the agent. Only the flow can create a case, after the citizen confirms.
+- The case tool is not attached to the agent. Only the flow can create a case, and the agent calls it only after the citizen asked for a person or accepted the offer.
+- There is no confirmation form on purpose: a form pauses the chat thread, and a chat UI that cannot render forms would be stuck.
 
 **Be straight:** nothing is sent to a person. Do not say a human will call.
 

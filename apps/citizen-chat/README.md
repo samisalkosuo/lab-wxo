@@ -98,8 +98,11 @@ API key and tokens are never printed or logged.
 - Conversation threads are held in memory. After a server restart an old conversation in the
   browser still shows its messages, but the agent starts a new thread and does not remember the
   earlier turns.
-- The agent's handoff flow (`cqa_request_handoff`) is shown as plain text. A form step is replaced
-  by a short note asking the citizen to contact customer service.
+- The agent's handoff flow (`cqa_request_handoff`) has no form, so it completes in one turn. The
+  app still cannot render or answer forms. If any flow ever pauses the thread for input (a form
+  item, a `flow.slot.listen` event, only the "A new flow has started" notice, or the "continuing the
+  flow now" reply), the app adds a short note, forgets the server-side thread and the next message
+  starts a fresh thread. The agent does not remember the earlier turns of that conversation.
 - There is **no authentication**. Do not expose the port beyond localhost (no tunnel, no reverse
   proxy, no port forwarding).
 - `POST /api/session/reset` still exists on the server (it forgets the thread of a session) but

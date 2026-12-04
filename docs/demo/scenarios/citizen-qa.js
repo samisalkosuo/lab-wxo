@@ -454,7 +454,7 @@ window.SCENARIOS.push(
                   <div class="prompt-box" id="prompt-7">I want to talk to a person.</div>
                   <div class="prompt-tip">
                     <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>
-                    <span>Citizen agent. Browser only: confirmation form with Send request and Cancel. The case is simulated.</span>
+                    <span>Citizen agent. No form: the case is created at once. The case is simulated.</span>
                     <button class="script-btn" onclick="showFullScript(7)" title="Open the full demo script for this scene">Show full script</button>
                   </div>
                 </div>

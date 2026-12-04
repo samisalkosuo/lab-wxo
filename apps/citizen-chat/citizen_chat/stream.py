@@ -20,6 +20,16 @@ from wxodemo.logging_setup import get_logger
 
 FORM_FALLBACK_TEXT = "\n\n[A form was requested by the agent. Please contact customer service.]"
 
+# Shown when the thread is stuck in a flow this app cannot continue (see `flow_blocked`).
+RESET_NOTICE_TEXT = (
+    "\n\nThis conversation is waiting for a step that this chat cannot show, so I have reset it. "
+    "Please send your message again."
+)
+
+# Orchestrate's own texts when a flow takes over the thread (lower case, matched as substrings).
+_FLOW_STARTED_MARKER = "new flow has started"
+_FLOW_RESUMED_MARKER = "continuing the flow now"
+
 
 class OrchestrateStreamError(Exception):
     """Raised when the upstream Orchestrate stream fails or returns an error."""
@@ -52,14 +62,45 @@ def _extract_content_text(content: Any) -> str:
     return ""
 
 
+def _has_form(content: Any) -> bool:
+    """True if structured content holds a form item (which this app cannot render or answer)."""
+    return isinstance(content, list) and any(
+        isinstance(item, dict) and item.get("response_type") in ("forms", "form_operation")
+        for item in content
+    )
+
+
 class ChatStreamParser:
-    """Parses upstream Orchestrate chat completion stream events into browser events."""
+    """Parses upstream Orchestrate chat completion stream events into browser events.
+
+    `flow_blocked` becomes true when the reply shows that a flow has taken over the thread and
+    waits for input this app cannot give: a form item, a `flow.slot.listen` event, only the
+    "new flow has started" notice with nothing after it, or the "continuing the flow now" reply.
+    The caller should then forget the thread so the next message starts a fresh one.
+    """
 
     def __init__(self, session_id: str) -> None:
         self.session_id = session_id
         self.thread_id: str | None = None
         self.accumulated_text: str = ""
         self.emitted_delta: bool = False
+        self.flow_blocked: bool = False
+        self._form_seen = False
+        self._flow_notice_seen = False
+        self._text_after_notice = False
+
+    def _note_text(self, raw_content: Any, text: str) -> None:
+        """Track form items and Orchestrate's flow notices in text that is being emitted."""
+        if _has_form(raw_content):
+            self._form_seen = True
+        lowered = text.lower()
+        if _FLOW_RESUMED_MARKER in lowered:
+            self._form_seen = True  # the paused flow took our message as its input
+        elif _FLOW_STARTED_MARKER in lowered:
+            self._flow_notice_seen = True
+            self._text_after_notice = False
+        elif self._flow_notice_seen:
+            self._text_after_notice = True
 
     def feed_line(self, line: str) -> list[str]:
         """Process one raw line from the upstream stream and return formatted SSE event strings."""
@@ -88,6 +129,10 @@ class ChatStreamParser:
         if tid and isinstance(tid, str):
             self.thread_id = tid
 
+        # A flow is waiting for user input (async flows end the stream with this event)
+        if parsed.get("event") == "flow.slot.listen":
+            self._form_seen = True
+
         # Check for upstream errors
         if parsed.get("event") == "error" or "error" in parsed:
             err_msg = str(parsed.get("error") or parsed.get("data") or "Upstream error")
@@ -105,6 +150,7 @@ class ChatStreamParser:
                     raw_content = delta.get("content")
                     text = _extract_content_text(raw_content)
                     if text:
+                        self._note_text(raw_content, text)
                         self.emitted_delta = True
                         self.accumulated_text += text
                         events.append(format_sse("delta", {"text": text}))
@@ -115,6 +161,7 @@ class ChatStreamParser:
                     raw_content = message.get("content")
                     text = _extract_content_text(raw_content)
                     if text:
+                        self._note_text(raw_content, text)
                         self.emitted_delta = True
                         self.accumulated_text += text
                         events.append(format_sse("delta", {"text": text}))
@@ -126,6 +173,7 @@ class ChatStreamParser:
                 raw_content = data_msg.get("content")
                 text = _extract_content_text(raw_content)
                 if text:
+                    self._note_text(raw_content, text)
                     self.emitted_delta = True
                     self.accumulated_text += text
                     events.append(format_sse("delta", {"text": text}))
@@ -133,8 +181,16 @@ class ChatStreamParser:
         return events
 
     def finish(self) -> list[str]:
-        """Finalize the stream and return the done event."""
-        return [format_sse("done", {"session_id": self.session_id})]
+        """Finalize the stream: return the done event, preceded by a reset notice if blocked."""
+        self.flow_blocked = self._form_seen or (
+            self._flow_notice_seen and not self._text_after_notice
+        )
+        events: list[str] = []
+        if self.flow_blocked:
+            get_logger().debug("Thread is stuck in a flow this app cannot continue; resetting.")
+            events.append(format_sse("delta", {"text": RESET_NOTICE_TEXT}))
+        events.append(format_sse("done", {"session_id": self.session_id}))
+        return events
 
 
 def iter_orchestrate_stream(

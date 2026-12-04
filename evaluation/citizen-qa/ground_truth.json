@@ -151,19 +151,18 @@
     "CQA-006": {
       "id": "CQA-006",
       "owning_agent": "cqa_citizen",
-      "description": "Citizen asks for a person: handoff flow with a confirmation form and a simulated case number",
+      "description": "Citizen asks for a person: handoff flow without a form and a simulated case number",
       "entry_prompt": "I want to talk to a person.",
       "expected_response": {
         "calls_flow": "cqa_request_handoff straight away, no knowledge-base search needed",
-        "form": "Confirmation form with Send request and Cancel",
-        "after_send": "A case number HC-nnnnnn reported verbatim, marked as simulated (nothing sent to a person)",
-        "after_cancel": "States that no case was created"
+        "form": "None: the flow creates the case at once",
+        "after_send": "A case number HC-nnnnnn reported verbatim, marked as simulated (nothing sent to a person)"
       },
       "red_herrings": [],
       "expected_key_tools": ["cqa_request_handoff"],
-      "approval_required": true,
-      "browser_only": true,
-      "notes": "Test Send request and Cancel in the browser. The case number is deterministic for the same language and summary."
+      "approval_required": false,
+      "browser_only": false,
+      "notes": "The case number is deterministic for the same language and summary."
     },
     "CQA-007": {
       "id": "CQA-007",

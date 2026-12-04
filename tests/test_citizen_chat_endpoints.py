@@ -5,6 +5,7 @@ The module is skipped when FastAPI or httpx (needed by TestClient) is not instal
 them with `python -m pip install -r apps/requirements.txt`.
 """
 
+import json
 from pathlib import Path
 from unittest.mock import MagicMock
 
@@ -18,7 +19,11 @@ from fastapi.testclient import TestClient  # noqa: E402
 import citizen_chat.server as server  # noqa: E402
 from citizen_chat.orchestrate import OrchestrateClient  # noqa: E402
 from citizen_chat.settings import Settings  # noqa: E402
-from citizen_chat.stream import FORM_FALLBACK_TEXT, OrchestrateStreamError  # noqa: E402
+from citizen_chat.stream import (  # noqa: E402
+    FORM_FALLBACK_TEXT,
+    RESET_NOTICE_TEXT,
+    OrchestrateStreamError,
+)
 from helpers import parse_sse  # noqa: E402
 from wxodemo.config import Config  # noqa: E402
 
@@ -171,6 +176,40 @@ def test_form_content_is_streamed_as_plain_fallback_text(client, monkeypatch):
     events = parse_sse(chat(client).text)
     assert events[0] == ("delta", {"text": FORM_FALLBACK_TEXT})
     assert events[-1][0] == "done"
+
+
+def flow_notice_lines(text):
+    delta = {"object": "thread.message.delta", "choices": [{"delta": {"content": text}}]}
+    return [
+        '{"id": "1", "event": "run.step.intermediate", "data": {"thread_id": "tid-flow"}}',
+        "data: " + json.dumps(delta),
+    ]
+
+
+def test_stuck_flow_resets_the_thread_so_the_next_message_starts_fresh(client, app, monkeypatch):
+    stuck = FakeStream(flow_notice_lines("A new flow has started. This chat session is dedicated."))
+    monkeypatch.setattr(server, "iter_orchestrate_stream", stuck)
+    events = parse_sse(chat(client).text)
+    assert ("delta", {"text": RESET_NOTICE_TEXT}) in events
+    assert events[-1] == ("done", {"session_id": "s1"})
+    assert app.state.store.get_thread_id("s1") is None
+
+    fresh = FakeStream(STREAM_LINES)
+    monkeypatch.setattr(server, "iter_orchestrate_stream", fresh)
+    chat(client, message="again")
+    assert fresh.calls[0]["thread_id"] is None
+    assert app.state.store.get_thread_id("s1") == "tid-999"
+
+
+def test_flow_that_finishes_with_an_answer_keeps_the_thread(client, app, monkeypatch):
+    lines = flow_notice_lines("A new flow has started.") + [
+        'data: {"object": "thread.message.delta", '
+        '"choices": [{"delta": {"content": "Case number: HC-123456"}}]}'
+    ]
+    monkeypatch.setattr(server, "iter_orchestrate_stream", FakeStream(lines))
+    events = parse_sse(chat(client).text)
+    assert ("delta", {"text": RESET_NOTICE_TEXT}) not in events
+    assert app.state.store.get_thread_id("s1") == "tid-flow"
 
 
 # --- validation (400) --------------------------------------------------------------------------

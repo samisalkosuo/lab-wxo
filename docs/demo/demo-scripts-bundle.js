@@ -116,11 +116,11 @@ window.DEMO_SCRIPTS = {
    },
    {
     "num": "7",
-    "title": "Human agent (handoff form)",
+    "title": "Human agent (handoff)",
     "items": [
      {
       "t": "note",
-      "text": "This scene needs the browser: the confirmation form cannot be answered from the CLI or the run API. Use a fresh conversation for each path."
+      "text": "The flow has no form, so this scene also works from the CLI, the run API and the `apps/citizen-chat` web app. Use a fresh conversation."
      },
      {
       "t": "prompt",
@@ -130,9 +130,9 @@ window.DEMO_SCRIPTS = {
      },
      {
       "t": "expected",
-      "status": "Verified live in browser",
+      "status": "Changed after the form was removed; re-verify live after redeploying",
       "tone": "info",
-      "text": "- the agent triggers the flow `cqa_request_handoff`. The confirmation form displays language and summary preview with **Send request** and **Cancel**.\n- Send request: outputs `SIMULATED HANDOFF CREATED. Case number: HC-xxxxxx...` and clearly notes the simulation.\n- Cancel: outputs `CANCELLED BY THE CITIZEN. No case was created and nothing was sent.`"
+      "text": "- the agent triggers the flow `cqa_request_handoff`, which creates the case at once.\n- It outputs `SIMULATED HANDOFF CREATED. Case number: HC-xxxxxx...` and clearly notes the simulation."
      }
     ]
    },

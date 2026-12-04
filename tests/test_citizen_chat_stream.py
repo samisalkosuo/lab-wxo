@@ -9,6 +9,7 @@ import pytest
 
 from citizen_chat.stream import (
     FORM_FALLBACK_TEXT,
+    RESET_NOTICE_TEXT,
     ChatStreamParser,
     OrchestrateStreamError,
     format_sse,
@@ -160,6 +161,68 @@ def test_flow_notice_text_is_passed_through_as_plain_text():
     notice = "A new flow has started. This chat session is currently dedicated to the flow."
     parser = ChatStreamParser("s1")
     assert texts(parser.feed_line(delta_line(notice))) == [notice]
+
+
+# --- stuck flows (flow_blocked) ----------------------------------------------------------------
+
+STARTED = "A new flow has started. This chat session is currently dedicated to the flow."
+RESUMED = "Thanks for your input — continuing the flow now"
+
+
+def finish_texts(parser):
+    return texts(parser.finish())
+
+
+def test_normal_answer_is_not_blocked():
+    parser = ChatStreamParser("s1")
+    parser.feed_line(delta_line("Matched question: ..."))
+    assert finish_texts(parser) == []
+    assert parser.flow_blocked is False
+
+
+def test_flow_notice_followed_by_an_answer_is_not_blocked():
+    parser = ChatStreamParser("s1")
+    parser.feed_line(delta_line(STARTED))
+    parser.feed_line(delta_line("SIMULATED HANDOFF CREATED. Case number: HC-123456."))
+    assert finish_texts(parser) == []
+    assert parser.flow_blocked is False
+
+
+def test_flow_notice_alone_is_blocked_and_adds_a_reset_notice():
+    parser = ChatStreamParser("s1")
+    parser.feed_line(delta_line(STARTED))
+    assert finish_texts(parser) == [RESET_NOTICE_TEXT]
+    assert parser.flow_blocked is True
+
+
+def test_continuing_the_flow_reply_is_blocked():
+    parser = ChatStreamParser("s1")
+    parser.feed_line(delta_line(RESUMED))
+    assert finish_texts(parser) == [RESET_NOTICE_TEXT]
+    assert parser.flow_blocked is True
+
+
+@pytest.mark.parametrize("response_type", ["forms", "form_operation"])
+def test_form_content_is_blocked(response_type):
+    parser = ChatStreamParser("s1")
+    parser.feed_line(completed_line([{"response_type": response_type}]))
+    assert finish_texts(parser) == [RESET_NOTICE_TEXT]
+    assert parser.flow_blocked is True
+
+
+def test_flow_slot_listen_event_is_blocked():
+    parser = ChatStreamParser("s1")
+    parser.feed_line('{"id": "1", "event": "flow.slot.listen", "data": {"thread_id": "t-1"}}')
+    assert finish_texts(parser) == [RESET_NOTICE_TEXT]
+    assert parser.thread_id == "t-1"
+    assert parser.flow_blocked is True
+
+
+def test_reset_notice_comes_before_done():
+    parser = ChatStreamParser("s1")
+    parser.feed_line(delta_line(RESUMED))
+    names = [name for name, _ in parse_sse("".join(parser.finish()))]
+    assert names == ["delta", "done"]
 
 
 # --- finish ------------------------------------------------------------------------------------

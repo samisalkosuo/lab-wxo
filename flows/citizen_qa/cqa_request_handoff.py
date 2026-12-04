@@ -2,12 +2,15 @@
 
 The cqa_citizen agent calls this flow when the citizen asks for a person, or when the knowledge
 base has no valid answer and the citizen accepts the offer. cqa_create_handoff_case is a MOCK
-write and is never attached to an agent; only this flow calls it, after the citizen confirms.
+write and is never attached to an agent; only this flow calls it.
 
 Flow name (tool name visible to agents): cqa_request_handoff
 
-Behaviour: a confirmation form shows what will be passed on. 'Send request' calls the mock tool
-and returns a case number; 'Cancel' sends nothing. In this demo nothing is delivered to a person.
+Behaviour: the flow has NO user form. The citizen's request (or their "yes" to the agent's offer)
+is the confirmation, so the flow runs straight through: it calls the mock tool and returns a case
+number. In this demo nothing is delivered to a person. There is deliberately no form: a form pauses
+the chat thread until it is answered, and chat UIs that cannot render forms (the apps/citizen-chat
+web app) would be left stuck on "A new flow has started...".
 
 Import prerequisites:
   orchestrate tools import -k python -p tools/citizen_qa -f tools/citizen_qa/citizen_qa.py \
@@ -16,7 +19,7 @@ Import prerequisites:
 """
 
 from pydantic import BaseModel, Field
-from ibm_watsonx_orchestrate.flow_builder.flows import Flow, flow, START, END, Branch
+from ibm_watsonx_orchestrate.flow_builder.flows import Flow, flow, START, END
 
 
 class HandoffRequest(BaseModel):
@@ -40,18 +43,17 @@ class CreateCaseInput(BaseModel):
 class FlowPrivate(BaseModel):
     """Private state not exposed to users."""
 
-    decision: str = Field(default="pending", description="'confirmed' or 'cancelled'.")
+    decision: str = Field(default="pending", description="'confirmed' once the case is created.")
     case_result: str = Field(default="", description="Raw output of cqa_create_handoff_case.")
     case_id: str = Field(default="", description="Case number (HC-nnnnnn).")
     message: str = Field(default="", description="Final message for the agent.")
-    summary_preview: str = Field(default="", description="Brace-escaped summary for the form.")
 
 
 class HandoffResult(BaseModel):
     """Structured result the flow returns to the citizen agent."""
 
-    decision: str = Field(description="'confirmed' or 'cancelled'.")
-    case_id: str = Field(default="", description="Case number (HC-nnnnnn). Empty if cancelled.")
+    decision: str = Field(description="Always 'confirmed': the citizen asked for the handoff.")
+    case_id: str = Field(default="", description="Case number (HC-nnnnnn).")
     message: str = Field(description="Result to report to the citizen. The case is simulated; say so.")
 
 
@@ -59,10 +61,10 @@ class HandoffResult(BaseModel):
     name="cqa_request_handoff",
     display_name="Request a Human Agent",
     description=(
-        "Hands the citizen over to a human customer-service agent (simulated in this demo). Shows the "
-        "citizen what will be passed on and asks for confirmation. On confirmation creates a case and "
-        "returns its number; on cancel nothing is sent. Required inputs: language, question_summary. "
-        "Optional: contact."
+        "Hands the citizen over to a human customer-service agent (simulated in this demo). Call it "
+        "only when the citizen asked for a person or accepted the offer of one. Creates a case "
+        "immediately, without showing a form, and returns its number. Required inputs: language, "
+        "question_summary. Optional: contact."
     ),
     input_schema=HandoffRequest,
     output_schema=HandoffResult,
@@ -70,41 +72,7 @@ class HandoffResult(BaseModel):
     suppress_agent_summarization=False,
 )
 def build_cqa_request_handoff_flow(aflow: Flow = None) -> Flow:
-    """Confirm with the citizen, then create a simulated handoff case."""
-
-    init_preview = aflow.script(
-        name="init_preview",
-        display_name="Prepare Form Preview",
-        script="flow.private.summary_preview = str(flow.input.question_summary or '').replace('{', '(').replace('}', ')')",
-    )
-
-    user_flow = aflow.userflow()
-    user_flow.spec.display_name = "Confirm Human Agent Request"
-
-    form = user_flow.form(
-        name="handoff_form",
-        display_name="Request a Human Agent",
-        instructions=(
-            "A customer-service agent can take over your question. / "
-            "Asiakaspalvelija voi ottaa kysymyksesi hoitaakseen. / "
-            "En kundtjänstmedarbetare kan ta över din fråga. "
-            "Click 'Send request' to confirm or 'Cancel' to stay with the assistant."
-        ),
-        submit_button_label="Send request",
-        cancel_button_label=None,
-    )
-    form.message_output_field(name="language_display", label="Language", message="{flow.input.language}")
-    form.message_output_field(name="summary_display", label="What will be passed on", message="{flow.private.summary_preview}")
-
-    record_confirmed = user_flow.script(name="record_confirmed", script='flow.private.decision = "confirmed"')
-    record_cancelled = user_flow.script(name="record_cancelled", script='flow.private.decision = "cancelled"')
-    cancel_btn = user_flow.add_button("Cancel")
-
-    user_flow.edge(START, form)
-    user_flow.edge(form, record_confirmed, button_label="Send request")
-    user_flow.edge(record_confirmed, END)
-    user_flow.edge(cancel_btn, record_cancelled)
-    user_flow.edge(record_cancelled, END)
+    """Create a simulated handoff case straight away (no form)."""
 
     case_node = aflow.tool("cqa_create_handoff_case", input_schema=CreateCaseInput)
     case_node.map_input(input_variable="language", expression="flow.input.language")
@@ -165,28 +133,9 @@ flow.private.message = (
 """,
     )
 
-    cancelled_result = aflow.script(
-        name="cancelled_result",
-        display_name="Format Cancelled Result",
-        script="""
-flow.private.decision = "cancelled"
-flow.private.case_result = ""
-flow.private.case_id = ""
-flow.private.message = "CANCELLED BY THE CITIZEN. No case was created and nothing was sent."
-""",
-    )
-
-    decision_branch: Branch = aflow.conditions()
-    decision_branch.condition(expression="flow.private.decision == 'confirmed'", to_node=case_node).condition(
-        default=True, to_node=cancelled_result
-    )
-
-    aflow.edge(START, init_preview)
-    aflow.edge(init_preview, user_flow)
-    aflow.edge(user_flow, decision_branch)
+    aflow.edge(START, case_node)
     aflow.edge(case_node, confirmed_result)
     aflow.edge(confirmed_result, END)
-    aflow.edge(cancelled_result, END)
 
     aflow.map_output(output_variable="decision", expression="flow.private.decision")
     aflow.map_output(output_variable="case_id", expression="flow.private.case_id")

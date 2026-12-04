@@ -77,7 +77,7 @@ in chat. `cqa_store` is append-only, so "delete" means hidden, not physically re
 | Flow | Attached to | Purpose |
 |---|---|---|
 | `cqa_publish_entry` | `cqa_maintainer` | Validates, shows the entry to an approver (Approve or Reject), and only on Approve calls the write tool |
-| `cqa_request_handoff` | `cqa_citizen` | Confirmation form, then a **simulated** handoff case number |
+| `cqa_request_handoff` | `cqa_citizen` | No form: creates a **simulated** handoff case at once and returns its number (the citizen's request or "yes" is the confirmation; a form would block chat UIs that cannot render forms) |
 
 ### FAQ write tools (NOT attached to any agent, flow-only)
 

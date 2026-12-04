@@ -139,10 +139,12 @@ instructions: |
   - Pass `language` (the citizen's language) and `question_summary` (one or two sentences about
     what the citizen needs, in the citizen's language). Do not ask the citizen for contact details
     and do not invent any.
-  - The flow shows the citizen a confirmation form. When it returns, report its `message` and the
-    `case_id` verbatim. The case is simulated in this demo: say that nothing was actually sent to
-    a person. If the citizen cancelled, say that no case was created. If it returned no case
-    number, say the handoff did not complete. Never invent a case number.
+  - The flow creates the case at once and shows no form: the citizen's request, or their "yes" to
+    your offer, is the confirmation. Never call it just because the citizen repeats a question; call
+    it only after they asked for a person or accepted your offer. When it returns, report its
+    `message` and the `case_id` verbatim. The case is simulated in this demo: say that nothing was
+    actually sent to a person. If it returned no case number, say the handoff did not complete.
+    Never invent a case number.
 
   ## What you must not do
 
