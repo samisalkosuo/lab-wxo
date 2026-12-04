@@ -249,6 +249,83 @@
     messagesContainer.scrollTop = messagesContainer.scrollHeight;
   }
 
+  /**
+   * Copy text to the clipboard; falls back to execCommand where the async API is unavailable.
+   */
+  async function copyText(text) {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(text);
+      return;
+    }
+    const helper = document.createElement('textarea');
+    helper.value = text;
+    helper.setAttribute('readonly', '');
+    helper.style.position = 'fixed';
+    helper.style.opacity = '0';
+    document.body.appendChild(helper);
+    helper.select();
+    try {
+      if (!document.execCommand('copy')) throw new Error('copy failed');
+    } finally {
+      helper.remove();
+    }
+  }
+
+  // Carbon 32px icon paths (copy, checkmark, close)
+  const ICON_PATHS = {
+    copy: [
+      'M28,10V28H10V10H28m0-2H10a2,2,0,0,0-2,2V28a2,2,0,0,0,2,2H28a2,2,0,0,0,2-2V10a2,2,0,0,0-2-2Z',
+      'M4,18H2V4A2,2,0,0,1,4,2H18V4H4Z',
+    ],
+    check: ['M13 24L4 15 5.414 13.586 13 21.172 26.586 7.586 28 9 13 24z'],
+    close: ['M24 9.4L22.6 8 16 14.6 9.4 8 8 9.4 14.6 16 8 22.6 9.4 24 16 17.4 22.6 24 24 22.6 17.4 16z'],
+  };
+
+  function setIcon(button, name) {
+    const ns = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(ns, 'svg');
+    svg.setAttribute('viewBox', '0 0 32 32');
+    svg.setAttribute('width', '16');
+    svg.setAttribute('height', '16');
+    svg.setAttribute('fill', 'currentColor');
+    svg.setAttribute('aria-hidden', 'true');
+    ICON_PATHS[name].forEach((d) => {
+      const path = document.createElementNS(ns, 'path');
+      path.setAttribute('d', d);
+      svg.appendChild(path);
+    });
+    button.replaceChildren(svg);
+  }
+
+  function buildCopyButton(role, getText) {
+    const label = role === 'user' ? 'Copy your message' : 'Copy assistant response';
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'message__copy';
+    button.setAttribute('aria-label', label);
+    button.title = label;
+    setIcon(button, 'copy');
+
+    let resetTimer = null;
+    button.addEventListener('click', async () => {
+      let ok = true;
+      try {
+        await copyText(getText());
+      } catch {
+        ok = false;
+      }
+      setIcon(button, ok ? 'check' : 'close');
+      button.title = ok ? 'Copied' : 'Copy failed';
+      announce(ok ? 'Copied to clipboard.' : 'Could not copy to clipboard.');
+      clearTimeout(resetTimer);
+      resetTimer = setTimeout(() => {
+        setIcon(button, 'copy');
+        button.title = label;
+      }, 2000);
+    });
+    return button;
+  }
+
   function buildMessage(role, text, timestamp) {
     const article = document.createElement('article');
     article.className = `message message--${role}`;
@@ -265,15 +342,16 @@
     time.className = 'message__time';
     time.textContent = formatTime(timestamp);
 
-    meta.appendChild(author);
-    meta.appendChild(time);
-
     const bubble = document.createElement('div');
     bubble.className = 'message__bubble';
 
     const textEl = document.createElement('div');
     textEl.className = 'message__text';
     textEl.textContent = text;
+
+    meta.appendChild(author);
+    meta.appendChild(time);
+    meta.appendChild(buildCopyButton(role, () => textEl.textContent));
 
     bubble.appendChild(textEl);
     article.appendChild(meta);
