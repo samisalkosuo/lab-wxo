@@ -201,6 +201,7 @@ Sample prompts and what to check afterwards: [`docs/building-with-bob.md`](docs/
 | `setup` | Install `requirements.txt` with the current Python, then run `doctor` |
 | `doctor` | Check Python, ADK, `orchestrate`, `env.cfg` and the active WXO environment |
 | `login` | Register and activate the WXO environment from `env.cfg` |
+| `set-credentials -a <connection>` | Set the `env.cfg` API key and URL on a connection, for draft and live |
 | `list` | Scenarios and standalone agents, with kind and status |
 | `status` | What the repo defines versus what is deployed in WXO |
 | `deploy [names] [--all] [--kind K]` | Deploy in dependency order (login included) |

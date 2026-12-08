@@ -8,7 +8,13 @@ import sys
 from pathlib import Path
 
 from wxodemo import __version__
-from wxodemo.adk import AdkError, login
+from wxodemo.adk import (
+    CREDENTIAL_ENVS,
+    AdkError,
+    login,
+    set_connection_credentials,
+    set_credentials_args,
+)
 from wxodemo.api_eval import run_test_upload
 from wxodemo.chats import ExportError, run_export_chats
 from wxodemo.config import UsageError, load_config, log_path, repo_root
@@ -77,6 +83,22 @@ def cmd_login(args: argparse.Namespace) -> int:
 
     login(cfg)
     ok(f"Environment '{cfg.env_name}' is active")
+    return 0
+
+
+def cmd_set_credentials(args: argparse.Namespace) -> int:
+    """Set api_key and url from env.cfg on a connection, for draft and live."""
+    cfg = _config_for(args)
+
+    if args.dry_run:
+        for env in CREDENTIAL_ENVS:
+            shown = set_credentials_args(args.agent, env, "<WXO_API_KEY from env.cfg>", "<WXO_URL>")
+            plain("[dry-run] would run: orchestrate " + " ".join(shown))
+        return 0
+
+    login(cfg)
+    set_connection_credentials(cfg, args.agent)
+    ok(f"Credentials set on connection '{args.agent}' for: {', '.join(CREDENTIAL_ENVS)}")
     return 0
 
 
@@ -324,6 +346,17 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p.add_argument("--dry-run", action="store_true", help="show what would run")
     p.set_defaults(func=cmd_login)
+
+    p = sub.add_parser(
+        "set-credentials",
+        help="set the env.cfg API key and URL on a connection, for draft and live",
+    )
+    p.add_argument(
+        "-a", "--agent", required=True, metavar="CONNECTION",
+        help="connection (app id) to set, for example cqa_kb_writer",
+    )  # fmt: skip
+    p.add_argument("--dry-run", action="store_true", help="show the commands without running them")
+    p.set_defaults(func=cmd_set_credentials)
 
     def add_targets(p: argparse.ArgumentParser, verb: str) -> None:
         p.add_argument("targets", nargs="*", metavar="name", help=f"scenario or agent to {verb}")

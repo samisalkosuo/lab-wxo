@@ -104,6 +104,23 @@ def login(cfg: Config) -> None:
     run_orchestrate(["env", "activate", cfg.env_name, "--api-key", cfg.api_key])
 
 
+CREDENTIAL_ENVS = ("draft", "live")
+
+
+def set_credentials_args(app_id: str, env: str, api_key: str, url: str) -> list[str]:
+    """Arguments for `orchestrate connections set-credentials` of a key_value connection."""
+    return [
+        "connections", "set-credentials", "-a", app_id, "--env", env,
+        "-e", f"api_key={api_key}", "-e", f"url={url}",
+    ]  # fmt: skip
+
+
+def set_connection_credentials(cfg: Config, app_id: str) -> None:
+    """Set api_key and url from env.cfg on connection `app_id` for draft and live."""
+    for env in CREDENTIAL_ENVS:
+        run_orchestrate(set_credentials_args(app_id, env, cfg.api_key, cfg.url))
+
+
 def active_env_lines() -> list[str]:
     """Lines of `orchestrate env list` marked as active. Empty if none or on any failure."""
     try:

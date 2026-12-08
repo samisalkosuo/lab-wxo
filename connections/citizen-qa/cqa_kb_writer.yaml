@@ -1,7 +1,11 @@
 # Connection used by the citizen-qa write tool (cqa_write_kb_entry). Contains no secrets.
 #
 # After `python wxodemo.py deploy citizen-qa` the demo owner sets the credentials once
-# (secrets are NOT stored in this repo; run these in your own shell, with your own key):
+# (secrets are NOT stored in this repo; the key and URL are read from your own env.cfg):
+#
+#   python wxodemo.py set-credentials -a cqa_kb_writer
+#
+# which does, for draft and live:
 #
 #   orchestrate connections set-credentials -a cqa_kb_writer --env draft -e api_key=<WXO API key> -e url=<WXO service instance URL>
 #   orchestrate connections set-credentials -a cqa_kb_writer --env live  -e api_key=<WXO API key> -e url=<WXO service instance URL>

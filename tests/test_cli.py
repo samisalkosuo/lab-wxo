@@ -12,7 +12,7 @@ from types import SimpleNamespace
 import pytest
 
 from helpers import FakeOrchestrate, make_scenario, make_standalone, make_tool_pkg, write
-from wxodemo import cli, config, deploy, scaffold
+from wxodemo import adk, cli, config, deploy, scaffold
 
 ENV_OK = "WXO_API_KEY=k-secret-1234\nWXO_URL=https://x/instances/1\nWXO_ENV_NAME=demo\n"
 REAL_ROOT = Path(__file__).resolve().parent.parent
@@ -57,7 +57,8 @@ def test_every_documented_command_is_registered():
     parser = cli.build_parser()
     choices = next(a for a in parser._actions if a.dest == "command").choices
     expected = {
-        "setup", "doctor", "login", "activate", "list", "status", "deploy", "undeploy",
+        "setup", "doctor", "login", "activate", "set-credentials", "list", "status", "deploy",
+        "undeploy",
         "validate", "smoke", "export-chats", "new-scenario", "eval", "logs",
         "traffic", "traffic-gen",
     }  # fmt: skip
@@ -258,6 +259,34 @@ def test_login_dry_run_and_real(repo, monkeypatch, capsys):
     code, out = run(capsys, "activate")
     assert code == 0 and "Environment 'demo' is active" in out
     assert seen[0].env_name == "demo"
+
+
+def test_set_credentials_sets_draft_and_live_from_env_cfg(repo, monkeypatch, capsys):
+    fake = FakeOrchestrate()
+    monkeypatch.setattr(adk, "run_orchestrate", fake)
+    monkeypatch.setattr(cli, "login", lambda cfg: None)
+    code, out = run(capsys, "set-credentials", "-a", "cqa_kb_writer")
+    assert code == 0 and "cqa_kb_writer" in out
+    cmds = fake.commands()
+    assert len(cmds) == 2
+    for env, cmd in zip(("draft", "live"), cmds):
+        assert f"connections set-credentials -a cqa_kb_writer --env {env} " in cmd
+        assert "-e api_key=k-secret-1234" in cmd and "-e url=" in cmd
+    assert "k-secret-1234" not in out
+
+
+def test_set_credentials_dry_run_runs_nothing_and_hides_the_key(repo, monkeypatch, capsys):
+    fake = FakeOrchestrate()
+    monkeypatch.setattr(adk, "run_orchestrate", fake)
+    code, out = run(capsys, "set-credentials", "--agent", "cqa_kb_writer", "--dry-run")
+    assert code == 0 and fake.calls == []
+    assert "--env draft" in out and "--env live" in out and "k-secret-1234" not in out
+
+
+def test_set_credentials_needs_a_connection(repo, capsys):
+    with pytest.raises(SystemExit) as exc:
+        cli.main(["set-credentials"])
+    assert exc.value.code == 2
 
 
 def test_login_without_env_cfg_exits_2(repo, capsys):

@@ -93,8 +93,16 @@ in chat. `cqa_store` is append-only, so "delete" means hidden, not physically re
 
 `cqa_write_kb_entry` and `cqa_list_kb_entries` use a `key_value` connection `cqa_kb_writer`
 ([`connections/citizen-qa/cqa_kb_writer.yaml`](../../connections/citizen-qa/cqa_kb_writer.yaml), no secrets).
-`wxodemo deploy` imports the connection but cannot set credentials. Set them once, in your own shell, with a
-WXO API key that may write knowledge bases:
+`wxodemo deploy` imports the connection but does not set credentials. After the deploy, set them once with one
+command. The API key and the instance URL come from your `env.cfg` (`WXO_API_KEY`, `WXO_URL`), so that key must
+be allowed to write knowledge bases:
+
+```
+python wxodemo.py set-credentials -a cqa_kb_writer
+```
+
+It sets `api_key` and `url` on the connection for both `draft` and `live`. Add `--dry-run` to see the commands
+without running them (the key is never printed). The same thing by hand:
 
 ```
 orchestrate connections set-credentials -a cqa_kb_writer --env draft -e api_key=<WXO API key> -e url=<WXO service instance URL>

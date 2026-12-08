@@ -72,6 +72,7 @@ Commands that need no credentials: `list`, `validate`, `new-scenario`, `logs`, `
 | `setup` | `pip install -r requirements.txt` with the current Python, then `doctor`. Warns, but continues, outside a virtual environment. |
 | `doctor` | Checks Python version, ADK and PyYAML installed, `orchestrate` found, `env.cfg` complete, active WXO environment. |
 | `login` (alias `activate`) | Registers the environment from `env.cfg` and activates it. Config persists in `~/.config/orchestrate`, so it survives the command ending. |
+| `set-credentials -a CONNECTION [--dry-run]` | Sets `api_key` and `url` from `env.cfg` on a `key_value` connection, for both `draft` and `live`. |
 | `list [--kind K]` | Lists scenarios and standalone agents with kind and status. |
 | `status [names...] [--all] [--kind K]` | Compares what the repo defines with what exists in WXO. |
 | `deploy [names...] [--all] [--kind K] [--dry-run]` | Deploys in dependency order. Logs in first. |
@@ -110,6 +111,15 @@ python wxodemo.py login --dry-run
 ```
 
 Runs `orchestrate env add` (answering the "update the environment?" question with `Y`, so repeats work) and `orchestrate env activate --api-key`. `deploy`, `undeploy`, `status`, `smoke`, `eval` and `export-chats` log in by themselves, which also refreshes the token. The token expires after about 2 hours, so run `login` (or any of those) shortly before a demo.
+
+### set-credentials
+
+```bash
+python wxodemo.py set-credentials -a cqa_kb_writer
+python wxodemo.py set-credentials --agent cqa_kb_writer --dry-run
+```
+
+`-a/--agent` is the connection (app id) to set; it is required. Logs in, then runs `orchestrate connections set-credentials -a <connection> --env <env> -e api_key=<WXO_API_KEY> -e url=<WXO_URL>` for `draft` and for `live`, with the values from `env.cfg`. The connection must already exist (`deploy` imports it), and the key must have the rights the connection's tools need (for `cqa_kb_writer`, writing knowledge bases). `--dry-run` prints the two commands with placeholders instead of the key. The key is masked in the log.
 
 ### list
 
