@@ -2,9 +2,11 @@
 
 Translates upstream Orchestrate streaming lines into minimal browser SSE events:
 - `event: delta` with `data: {"text": "..."}`
+- `event: notice` with `data: {"code": "form_fallback" | "flow_reset", "text": "<English>"}`
 - `event: done` with `data: {"session_id": "..."}`
-- `event: error` with `data: {"message": "..."}`
+- `event: error` with `data: {"code": "generic_error", "message": "..."}` (sent by the server)
 
+Notices carry a stable `code` so the browser can translate them; `text` is the English fallback.
 Secrets are masked; error messages sent to the browser are generic.
 """
 
@@ -18,6 +20,7 @@ from typing import Any
 
 from wxodemo.logging_setup import get_logger
 
+# English fallback texts of the `notice` events (the browser translates them by `code`).
 FORM_FALLBACK_TEXT = "\n\n[A form was requested by the agent. Please contact customer service.]"
 
 # Shown when the thread is stuck in a flow this app cannot continue (see `flow_blocked`).
@@ -25,6 +28,9 @@ RESET_NOTICE_TEXT = (
     "\n\nThis conversation is waiting for a step that this chat cannot show, so I have reset it. "
     "Please send your message again."
 )
+
+NOTICE_FORM_FALLBACK = "form_fallback"
+NOTICE_FLOW_RESET = "flow_reset"
 
 # Orchestrate's own texts when a flow takes over the thread (lower case, matched as substrings).
 _FLOW_STARTED_MARKER = "new flow has started"
@@ -41,33 +47,42 @@ def format_sse(event: str, data: dict[str, Any] | str) -> str:
     return f"event: {event}\ndata: {payload}\n\n"
 
 
-def _extract_content_text(content: Any) -> str:
-    """Extract plain text from string or structured content items, with form fallback."""
+_TEXT = "text"
+_FORM = "form"
+
+
+def _content_segments(content: Any) -> list[tuple[str, str]]:
+    """Split string or structured content into ordered `("text", str)` and `("form", "")` parts.
+
+    Consecutive text parts are joined. Every form item becomes its own `("form", "")` part, in
+    its original position between the text parts.
+    """
     if isinstance(content, str):
-        return content
+        return [(_TEXT, content)] if content else []
+    segments: list[tuple[str, str]] = []
     if isinstance(content, list):
-        parts: list[str] = []
+        pending: list[str] = []
+
+        def flush() -> None:
+            joined = "".join(pending)
+            pending.clear()
+            if joined:
+                segments.append((_TEXT, joined))
+
         for item in content:
             if isinstance(item, str):
-                parts.append(item)
+                pending.append(item)
             elif isinstance(item, dict):
                 resp_type = item.get("response_type")
                 if resp_type == "text" and item.get("text"):
-                    parts.append(str(item["text"]))
+                    pending.append(str(item["text"]))
                 elif resp_type in ("forms", "form_operation"):
-                    parts.append(FORM_FALLBACK_TEXT)
+                    flush()
+                    segments.append((_FORM, ""))
                 elif item.get("text"):
-                    parts.append(str(item["text"]))
-        return "".join(parts)
-    return ""
-
-
-def _has_form(content: Any) -> bool:
-    """True if structured content holds a form item (which this app cannot render or answer)."""
-    return isinstance(content, list) and any(
-        isinstance(item, dict) and item.get("response_type") in ("forms", "form_operation")
-        for item in content
-    )
+                    pending.append(str(item["text"]))
+        flush()
+    return segments
 
 
 class ChatStreamParser:
@@ -89,10 +104,8 @@ class ChatStreamParser:
         self._flow_notice_seen = False
         self._text_after_notice = False
 
-    def _note_text(self, raw_content: Any, text: str) -> None:
-        """Track form items and Orchestrate's flow notices in text that is being emitted."""
-        if _has_form(raw_content):
-            self._form_seen = True
+    def _note_text(self, text: str) -> None:
+        """Track Orchestrate's flow notices in agent text that is being emitted."""
         lowered = text.lower()
         if _FLOW_RESUMED_MARKER in lowered:
             self._form_seen = True  # the paused flow took our message as its input
@@ -101,6 +114,28 @@ class ChatStreamParser:
             self._text_after_notice = False
         elif self._flow_notice_seen:
             self._text_after_notice = True
+
+    def _emit_content(self, raw_content: Any) -> list[str]:
+        """Turn message content into `delta` events (agent text) and `notice` events (forms).
+
+        A form counts as an emitted reply (so the completed-message fallbacks are skipped) and
+        marks the flow as blocked, but its notice is not part of `accumulated_text`.
+        """
+        events: list[str] = []
+        for kind, text in _content_segments(raw_content):
+            self.emitted_delta = True
+            if kind == _FORM:
+                self._form_seen = True
+                events.append(
+                    format_sse(
+                        "notice", {"code": NOTICE_FORM_FALLBACK, "text": FORM_FALLBACK_TEXT}
+                    )
+                )
+            else:
+                self._note_text(text)
+                self.accumulated_text += text
+                events.append(format_sse("delta", {"text": text}))
+        return events
 
     def feed_line(self, line: str) -> list[str]:
         """Process one raw line from the upstream stream and return formatted SSE event strings."""
@@ -147,36 +182,18 @@ class ChatStreamParser:
                     continue
                 delta = choice.get("delta")
                 if isinstance(delta, dict):
-                    raw_content = delta.get("content")
-                    text = _extract_content_text(raw_content)
-                    if text:
-                        self._note_text(raw_content, text)
-                        self.emitted_delta = True
-                        self.accumulated_text += text
-                        events.append(format_sse("delta", {"text": text}))
+                    events.extend(self._emit_content(delta.get("content")))
 
                 # If no delta was emitted for this run/message, fallback to message content
                 message = choice.get("message")
                 if isinstance(message, dict) and not self.emitted_delta:
-                    raw_content = message.get("content")
-                    text = _extract_content_text(raw_content)
-                    if text:
-                        self._note_text(raw_content, text)
-                        self.emitted_delta = True
-                        self.accumulated_text += text
-                        events.append(format_sse("delta", {"text": text}))
+                    events.extend(self._emit_content(message.get("content")))
 
         # Also inspect data.message.content (e.g. run.step / thread.message.completed)
         if not self.emitted_delta:
             data_msg = parsed.get("data", {}).get("message")
             if isinstance(data_msg, dict):
-                raw_content = data_msg.get("content")
-                text = _extract_content_text(raw_content)
-                if text:
-                    self._note_text(raw_content, text)
-                    self.emitted_delta = True
-                    self.accumulated_text += text
-                    events.append(format_sse("delta", {"text": text}))
+                events.extend(self._emit_content(data_msg.get("content")))
 
         return events
 
@@ -188,7 +205,9 @@ class ChatStreamParser:
         events: list[str] = []
         if self.flow_blocked:
             get_logger().debug("Thread is stuck in a flow this app cannot continue; resetting.")
-            events.append(format_sse("delta", {"text": RESET_NOTICE_TEXT}))
+            events.append(
+                format_sse("notice", {"code": NOTICE_FLOW_RESET, "text": RESET_NOTICE_TEXT})
+            )
         events.append(format_sse("done", {"session_id": self.session_id}))
         return events
 

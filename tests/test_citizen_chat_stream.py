@@ -42,6 +42,14 @@ def texts(events):
     return [data["text"] for name, data in parse_sse("".join(events)) if name == "delta"]
 
 
+def notices(events):
+    return [data for name, data in parse_sse("".join(events)) if name == "notice"]
+
+
+FORM_NOTICE = {"code": "form_fallback", "text": FORM_FALLBACK_TEXT}
+RESET_NOTICE = {"code": "flow_reset", "text": RESET_NOTICE_TEXT}
+
+
 # --- format_sse --------------------------------------------------------------------------------
 
 
@@ -145,16 +153,45 @@ def test_completed_fallback_from_data_message_content():
 
 
 @pytest.mark.parametrize("response_type", ["forms", "form_operation"])
-def test_form_content_becomes_neutral_fallback_text(response_type):
+def test_form_content_becomes_a_form_fallback_notice(response_type):
     parser = ChatStreamParser("s1")
     events = parser.feed_line(completed_line([{"response_type": response_type, "form": {}}]))
-    assert texts(events) == [FORM_FALLBACK_TEXT]
+    assert texts(events) == []
+    assert notices(events) == [FORM_NOTICE]
     assert "form" in FORM_FALLBACK_TEXT.lower()
 
 
 def test_form_fallback_in_a_delta():
     parser = ChatStreamParser("s1")
-    assert texts(parser.feed_line(delta_line([{"response_type": "forms"}]))) == [FORM_FALLBACK_TEXT]
+    events = parser.feed_line(delta_line([{"response_type": "forms"}]))
+    assert texts(events) == []
+    assert notices(events) == [FORM_NOTICE]
+
+
+def test_form_only_reply_counts_as_emitted_and_skips_later_fallbacks():
+    parser = ChatStreamParser("s1")
+    parser.feed_line(delta_line([{"response_type": "forms"}]))
+    assert parser.emitted_delta is True
+    assert parser.accumulated_text == ""  # the notice is not agent text
+    assert parser.feed_line(completed_line("Late text")) == []
+
+
+def test_form_notice_keeps_its_position_between_agent_text():
+    parser = ChatStreamParser("s1")
+    content = [{"response_type": "text", "text": "Before "}, {"response_type": "forms"}, "after"]
+    events = parse_sse("".join(parser.feed_line(delta_line(content))))
+    assert events == [
+        ("delta", {"text": "Before "}),
+        ("notice", FORM_NOTICE),
+        ("delta", {"text": "after"}),
+    ]
+    assert parser.accumulated_text == "Before after"
+
+
+def test_each_form_item_gets_its_own_notice():
+    parser = ChatStreamParser("s1")
+    content = [{"response_type": "forms"}, {"response_type": "form_operation"}]
+    assert notices(parser.feed_line(delta_line(content))) == [FORM_NOTICE, FORM_NOTICE]
 
 
 def test_flow_notice_text_is_passed_through_as_plain_text():
@@ -171,6 +208,10 @@ RESUMED = "Thanks for your input — continuing the flow now"
 
 def finish_texts(parser):
     return texts(parser.finish())
+
+
+def finish_notices(parser):
+    return notices(parser.finish())
 
 
 def test_normal_answer_is_not_blocked():
@@ -191,14 +232,16 @@ def test_flow_notice_followed_by_an_answer_is_not_blocked():
 def test_flow_notice_alone_is_blocked_and_adds_a_reset_notice():
     parser = ChatStreamParser("s1")
     parser.feed_line(delta_line(STARTED))
-    assert finish_texts(parser) == [RESET_NOTICE_TEXT]
+    events = parser.finish()
+    assert notices(events) == [RESET_NOTICE]
+    assert texts(events) == []  # no longer merged into delta text
     assert parser.flow_blocked is True
 
 
 def test_continuing_the_flow_reply_is_blocked():
     parser = ChatStreamParser("s1")
     parser.feed_line(delta_line(RESUMED))
-    assert finish_texts(parser) == [RESET_NOTICE_TEXT]
+    assert finish_notices(parser) == [RESET_NOTICE]
     assert parser.flow_blocked is True
 
 
@@ -206,14 +249,14 @@ def test_continuing_the_flow_reply_is_blocked():
 def test_form_content_is_blocked(response_type):
     parser = ChatStreamParser("s1")
     parser.feed_line(completed_line([{"response_type": response_type}]))
-    assert finish_texts(parser) == [RESET_NOTICE_TEXT]
+    assert finish_notices(parser) == [RESET_NOTICE]
     assert parser.flow_blocked is True
 
 
 def test_flow_slot_listen_event_is_blocked():
     parser = ChatStreamParser("s1")
     parser.feed_line('{"id": "1", "event": "flow.slot.listen", "data": {"thread_id": "t-1"}}')
-    assert finish_texts(parser) == [RESET_NOTICE_TEXT]
+    assert finish_notices(parser) == [RESET_NOTICE]
     assert parser.thread_id == "t-1"
     assert parser.flow_blocked is True
 
@@ -222,7 +265,7 @@ def test_reset_notice_comes_before_done():
     parser = ChatStreamParser("s1")
     parser.feed_line(delta_line(RESUMED))
     names = [name for name, _ in parse_sse("".join(parser.finish()))]
-    assert names == ["delta", "done"]
+    assert names == ["notice", "done"]
 
 
 # --- finish ------------------------------------------------------------------------------------

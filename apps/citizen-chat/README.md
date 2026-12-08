@@ -73,6 +73,11 @@ API key and tokens are never printed or logged.
   keeps its own agent thread, so switching back to an earlier one continues where it stopped.
 - Streamed answers, a typing indicator, a character counter, and visible error and rate-limit
   messages (with a countdown when the limit is hit).
+- A **language dropdown** in the header (upper right corner) lets the user pick **English**,
+  **Suomi** or **Svenska**. The choice is kept for the duration of the browser tab via
+  `sessionStorage`; on the first visit the browser's preferred language is used (if it is one of
+  the three supported languages, otherwise English). Switching language immediately re-translates
+  all static text, button labels and announcements.
 - Light and dark theme that follows the browser preference; keyboard and screen-reader friendly.
 - Agent text is shown as plain text (never as HTML); line breaks are kept so citations such as
   entry ID, version and effective date stay readable.
@@ -107,6 +112,13 @@ API key and tokens are never printed or logged.
   proxy, no port forwarding).
 - `POST /api/session/reset` still exists on the server (it forgets the thread of a session) but
   the page does not call it.
+- **Agent replies and some server messages are not translated.** The agent always answers in the
+  language the citizen writes in (decided by the `citizen-qa` scenario). The HTTP 400 and 429
+  error details from the server are also not translated (the browser shows its own rate-limit
+  countdown, and 400 cases are blocked in the browser first). The three server notices that
+  citizens can see (`form_fallback`, `flow_reset`, `generic_error`) are translated.
+- The Finnish and Swedish translations are machine-written and should be reviewed by a native
+  speaker before real use.
 
 ## API
 
@@ -114,9 +126,18 @@ API key and tokens are never printed or logged.
 | :--- | :--- |
 | `GET /health`, `GET /api/health` | `{"status": "ok"}`, no configuration details |
 | `GET /api/config` | `{"max_message_chars": <int>}`, used by the character counter |
-| `POST /api/chat` | Body `{"session_id", "message"}`; answers with server-sent events `delta`, `done` or `error` |
+| `POST /api/chat` | Body `{"session_id", "message"}`; answers with server-sent events `delta`, `done`, `notice`, or `error` |
 | `POST /api/session/reset` | Body `{"session_id"}`; forgets the thread of that session |
 | `GET /` and static files | The chat page from `web/` |
+
+**SSE events from `POST /api/chat`:**
+
+| Event | Payload | Description |
+| :--- | :--- | :--- |
+| `delta` | `{"text": "…"}` | A chunk of the assistant's reply |
+| `done` | `{"session_id": "…"}` | Stream finished successfully |
+| `notice` | `{"code": "form_fallback"\|"flow_reset", "text": "<English fallback>"}` | Server notice appended to the assistant bubble; the browser translates by `code` |
+| `error` | `{"code": "generic_error", "message": "<English>"}` | Streaming error; displayed as an alert |
 
 ## Tests
 
@@ -126,11 +147,12 @@ rest of the suite. They use no network, no login and no `env.cfg`:
 ```powershell
 python -m pytest -q tests/test_citizen_chat_settings.py tests/test_citizen_chat_session.py `
     tests/test_citizen_chat_stream.py tests/test_citizen_chat_orchestrate.py `
-    tests/test_citizen_chat_endpoints.py
+    tests/test_citizen_chat_endpoints.py tests/test_citizen_chat_i18n.py
 ```
 
-The endpoint tests need FastAPI and `httpx` (`python -m pip install -r apps/requirements.txt`) and
-are skipped when they are missing; the other test files run without them.
+The endpoint and i18n served-file tests need FastAPI and `httpx`
+(`python -m pip install -r apps/requirements.txt`) and are skipped when they are missing; the
+other test files run without them.
 
 ## Layout
 
@@ -142,7 +164,47 @@ citizen_chat/
   stream.py        ChatStreamParser, SSE formatting, streaming call to Orchestrate
   server.py        create_app (routes, static mount), run_server, main
   __main__.py      python -m citizen_chat
-web/               index.html, styles.css, app.js (plain static files)
+web/
+  index.html       Chat page; English text as the no-JS / pre-load default
+  styles.css       Carbon-based styles, light/dark themes, language switcher
+  app.js           Chat application logic (module script)
+  i18n.js          Translation loader: parseProperties, t(), tn(), setLanguage(), …
+  i18n/
+    en.properties  English translations (source of truth / fallback)
+    fi.properties  Finnish translations
+    sv.properties  Swedish translations
 scripts/
   probe_chat.py    live probe of the chat completions stream (needs a real instance)
 ```
+
+## Translations
+
+Translation files live in `web/i18n/` as UTF-8 `.properties` files. The format is:
+
+```
+# comment
+key=value with {placeholder} tokens
+plural.key.one={count} item
+plural.key.other={count} items
+```
+
+- Lines starting with `#` are comments and are ignored.
+- `{name}` tokens are replaced at runtime (names must match across all languages).
+- Plural variants use `.one` (singular) and `.other` (all other counts); `{count}` is always
+  available inside a plural value.
+- `\n` in a value becomes a newline character when displayed.
+- English (`en.properties`) is the fallback: a key missing from `fi` or `sv` falls back to the
+  English value silently.
+
+**To change a translation:** edit the value for the key in the relevant `.properties` file.
+No build step is needed; refresh the page (hard-reload to bypass the cache).
+
+**To add a new language:**
+
+1. Create `web/i18n/<code>.properties` with every key from `en.properties` translated.
+2. Add `'<code>'` to the `LANGUAGES` array in `web/i18n.js`.
+3. Add an `<option value="<code>" lang="<code>">…</option>` inside `#language-select` in
+   `index.html`.
+4. Add `language.name.<code>=<Name>` to **all** existing `.properties` files.
+5. Add a test case for the new language in `tests/test_citizen_chat_i18n.py` by adding `'<code>'`
+   to `_LANGUAGES` (or by running the existing tests to confirm coverage).

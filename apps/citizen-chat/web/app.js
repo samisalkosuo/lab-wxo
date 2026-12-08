@@ -11,15 +11,13 @@
 
   // Configuration and constants
   const STATE_STORAGE_KEY = 'citizen_chat_state_v1';
-  const WELCOME_TEXT =
-    'Hello! I am the City Services assistant. You can ask me questions about city services, ' +
-    'policies, permits, and regulations. How can I help you today?';
-  const NEW_TITLE = 'New conversation';
   const TITLE_MAX_CHARS = 40;
 
   let maxMessageChars = 1000;
   let isStreaming = false;
   let rateLimitTimer = null;
+  let updateActiveRateAlert = null;
+  let currentAlert = null;
 
   /** State: { activeId, conversations: [{ id, title, createdAt, messages: [{role, text, time}] }] } */
   let state = { activeId: null, conversations: [] };
@@ -37,6 +35,27 @@
   const a11yAnnouncer = document.getElementById('a11y-announcer');
 
   /**
+   * i18n translation helpers.
+   */
+  function t(key, params) {
+    return window.i18n ? window.i18n.t(key, params) : key;
+  }
+
+  function tn(key, count, params) {
+    return window.i18n ? window.i18n.tn(key, count, params) : key;
+  }
+
+  /**
+   * Translation key `<prefix>.<code>` if it exists in the catalog, otherwise null
+   * (`t()` returns the key itself for a missing key).
+   */
+  function codeKey(prefix, code) {
+    if (typeof code !== 'string' || !code) return null;
+    const key = `${prefix}.${code}`;
+    return t(key) !== key ? key : null;
+  }
+
+  /**
    * Screen reader announcer helper.
    */
   function announce(message) {
@@ -49,7 +68,8 @@
    * Format current time (HH:MM).
    */
   function formatTime(timestamp) {
-    return new Date(timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    const lang = window.i18n ? window.i18n.getLanguage() : undefined;
+    return new Date(timestamp).toLocaleTimeString(lang ? [lang] : [], { hour: '2-digit', minute: '2-digit' });
   }
 
   /**
@@ -74,6 +94,15 @@
     }
   }
 
+  function isUntitled(conversation) {
+    return !conversation || !conversation.title || conversation.title === 'New conversation';
+  }
+
+  function getConversationTitle(conversation) {
+    if (!conversation) return '';
+    return isUntitled(conversation) ? t('conversation.untitled') : conversation.title;
+  }
+
   function loadState() {
     try {
       const raw = sessionStorage.getItem(STATE_STORAGE_KEY);
@@ -95,7 +124,7 @@
   }
 
   function createConversation() {
-    const conversation = { id: newId(), title: NEW_TITLE, createdAt: Date.now(), messages: [] };
+    const conversation = { id: newId(), title: null, createdAt: Date.now(), messages: [] };
     state.conversations.unshift(conversation);
     state.activeId = conversation.id;
     saveState();
@@ -210,8 +239,9 @@
   // Alerts
   // ---------------------------------------------------------------------------
 
-  function showAlert(title, subtitle, kind = 'error') {
-    clearAlert();
+  function showAlert(title, subtitle, kind = 'error', descriptor = null) {
+    alertContainer.replaceChildren();
+    currentAlert = descriptor || { raw: { title, subtitle, kind } };
 
     const alertEl = document.createElement('div');
     alertEl.className = `alert-box alert-box--${kind}`;
@@ -237,7 +267,29 @@
     announce(`${title}: ${subtitle || ''}`);
   }
 
+  function showAlertKey(titleKey, subtitleKey, params = null, kind = 'error', rawSubtitle = null) {
+    const title = t(titleKey);
+    const subtitle = rawSubtitle !== null ? rawSubtitle : (subtitleKey ? t(subtitleKey, params) : '');
+    showAlert(title, subtitle, kind, { titleKey, subtitleKey, params, kind, rawSubtitle });
+  }
+
+  function refreshAlert() {
+    if (!currentAlert) return;
+    if (currentAlert.titleKey) {
+      showAlertKey(
+        currentAlert.titleKey,
+        currentAlert.subtitleKey,
+        currentAlert.params,
+        currentAlert.kind,
+        currentAlert.rawSubtitle
+      );
+    } else if (currentAlert.raw) {
+      showAlert(currentAlert.raw.title, currentAlert.raw.subtitle, currentAlert.raw.kind);
+    }
+  }
+
   function clearAlert() {
+    currentAlert = null;
     alertContainer.replaceChildren();
   }
 
@@ -298,12 +350,12 @@
   }
 
   function buildCopyButton(role, getText) {
-    const label = role === 'user' ? 'Copy your message' : 'Copy assistant response';
+    const labelKey = role === 'user' ? 'copy.message.user' : 'copy.message.assistant';
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'message__copy';
-    button.setAttribute('aria-label', label);
-    button.title = label;
+    button.setAttribute('aria-label', t(labelKey));
+    button.title = t(labelKey);
     setIcon(button, 'copy');
 
     let resetTimer = null;
@@ -315,12 +367,12 @@
         ok = false;
       }
       setIcon(button, ok ? 'check' : 'close');
-      button.title = ok ? 'Copied' : 'Copy failed';
-      announce(ok ? 'Copied to clipboard.' : 'Could not copy to clipboard.');
+      button.title = t(ok ? 'copy.status.copied' : 'copy.status.failed');
+      announce(t(ok ? 'announce.copied' : 'announce.copy_failed'));
       clearTimeout(resetTimer);
       resetTimer = setTimeout(() => {
         setIcon(button, 'copy');
-        button.title = label;
+        button.title = t(labelKey);
       }, 2000);
     });
     return button;
@@ -329,14 +381,14 @@
   function buildMessage(role, text, timestamp) {
     const article = document.createElement('article');
     article.className = `message message--${role}`;
-    article.setAttribute('aria-label', `${role === 'user' ? 'You' : 'Assistant'} message`);
+    article.setAttribute('aria-label', t(role === 'user' ? 'message.aria.user' : 'message.aria.assistant'));
 
     const meta = document.createElement('div');
     meta.className = 'message__meta';
 
     const author = document.createElement('span');
     author.className = 'message__author';
-    author.textContent = role === 'user' ? 'You' : 'Assistant';
+    author.textContent = t(role === 'user' ? 'author.you' : 'author.assistant');
 
     const time = document.createElement('span');
     time.className = 'message__time';
@@ -370,7 +422,7 @@
   function renderMessages() {
     messagesContainer.replaceChildren();
     const conversation = activeConversation();
-    appendMessage('assistant', WELCOME_TEXT, conversation.createdAt);
+    appendMessage('assistant', t('welcome.message'), conversation.createdAt);
     conversation.messages.forEach((m) => appendMessage(m.role, m.text, m.time));
   }
 
@@ -382,8 +434,9 @@
       button.type = 'button';
       button.className = 'conversation-item';
       button.dataset.id = conversation.id;
-      button.textContent = conversation.title;
-      button.title = conversation.title;
+      const title = getConversationTitle(conversation);
+      button.textContent = title;
+      button.title = title;
       if (conversation.id === state.activeId) {
         button.classList.add('conversation-item--active');
         button.setAttribute('aria-current', 'true');
@@ -408,6 +461,7 @@
       clearInterval(rateLimitTimer);
       rateLimitTimer = null;
     }
+    updateActiveRateAlert = null;
     chatInput.disabled = false;
   }
 
@@ -417,13 +471,16 @@
     setSendEnabled(false);
 
     function updateRateAlert() {
-      showAlert(
-        'Rate limit reached',
-        `You have sent too many requests. Please wait ${remaining} second${remaining === 1 ? '' : 's'} before sending another message.`,
+      const waitText = tn('rate.wait', remaining, { remaining: remaining, count: remaining });
+      showAlertKey(
+        'alert.rate_limit.title',
+        'alert.rate_limit.subtitle',
+        { wait: waitText },
         'warning'
       );
     }
 
+    updateActiveRateAlert = updateRateAlert;
     updateRateAlert();
 
     if (rateLimitTimer) clearInterval(rateLimitTimer);
@@ -434,7 +491,7 @@
         clearAlert();
         updateCharCount();
         chatInput.focus();
-        announce('Rate limit lifted. You may send your message now.');
+        announce(t('announce.rate_limit_lifted'));
       } else {
         updateRateAlert();
       }
@@ -454,7 +511,7 @@
     const messageText = chatInput.value.trim();
     if (!messageText) return;
     if (messageText.length > maxMessageChars) {
-      showAlert('Message too long', `Your message exceeds the limit of ${maxMessageChars} characters.`);
+      showAlertKey('alert.message_too_long.title', 'alert.message_too_long.subtitle', { max: maxMessageChars });
       return;
     }
 
@@ -465,7 +522,7 @@
     // Add user message
     const userTime = Date.now();
     conversation.messages.push({ role: 'user', text: messageText, time: userTime });
-    if (conversation.title === NEW_TITLE) {
+    if (isUntitled(conversation)) {
       conversation.title = titleFrom(messageText);
     }
     saveState();
@@ -506,13 +563,17 @@
       if (response.status === 400) {
         setTyping(false);
         const errorData = await response.json().catch(() => ({}));
-        showAlert('Invalid request', errorData.detail || 'Please check your message and try again.');
+        if (errorData.detail) {
+          showAlertKey('alert.invalid_request.title', null, null, 'error', errorData.detail);
+        } else {
+          showAlertKey('alert.invalid_request.title', 'alert.invalid_request.subtitle');
+        }
         return;
       }
 
       if (!response.ok) {
         setTyping(false);
-        showAlert('Service unavailable', 'Unable to reach the assistant. Please try again in a moment.');
+        showAlertKey('alert.service_unavailable.title', 'alert.service_unavailable.subtitle');
         return;
       }
 
@@ -558,8 +619,31 @@
                 assistantTextElement.textContent += data.text;
                 assistantMessage.text += data.text;
                 scrollToBottom();
+              } else if (currentEvent === 'notice') {
+                // Server notice: translated by code, English `text` as the fallback
+                const key = codeKey('notice', data.code);
+                const noticeText = key ? t(key) : data.text;
+                if (noticeText) {
+                  if (!assistantTextElement) {
+                    setTyping(false);
+                    const now = Date.now();
+                    assistantTextElement = appendMessage('assistant', '', now);
+                    assistantMessage = { role: 'assistant', text: '', time: now };
+                    conversation.messages.push(assistantMessage);
+                  }
+                  assistantTextElement.textContent += noticeText;
+                  assistantMessage.text += noticeText;
+                  scrollToBottom();
+                }
               } else if (currentEvent === 'error') {
-                showAlert('Error', data.message || 'An error occurred while generating the response.');
+                const key = codeKey('error', data.code);
+                if (key) {
+                  showAlertKey('alert.error.title', key);
+                } else if (data.message) {
+                  showAlertKey('alert.error.title', null, null, 'error', data.message);
+                } else {
+                  showAlertKey('alert.error.title', 'alert.error.subtitle');
+                }
               }
             } catch {
               // Ignore unparseable SSE line
@@ -568,9 +652,9 @@
         }
       }
 
-      announce('Assistant finished responding.');
+      announce(t('announce.assistant_finished'));
     } catch {
-      showAlert('Connection error', 'Network connection was interrupted. Please check your connection.');
+      showAlertKey('alert.connection_error.title', 'alert.connection_error.subtitle');
     } finally {
       setTyping(false);
       isStreaming = false;
@@ -595,7 +679,7 @@
     renderAll();
     updateCharCount();
     chatInput.focus();
-    announce(`Opened conversation: ${activeConversation().title}`);
+    announce(t('announce.opened_conversation', { title: getConversationTitle(activeConversation()) }));
   }
 
   function startNewConversation() {
@@ -611,17 +695,33 @@
     renderAll();
     updateCharCount();
     chatInput.focus();
-    announce('New conversation started.');
+    announce(t('announce.new_conversation_started'));
   }
 
   // ---------------------------------------------------------------------------
   // Startup
   // ---------------------------------------------------------------------------
 
-  function init() {
+  async function init() {
+    if (window.i18n && window.i18n.ready) {
+      await window.i18n.ready;
+    }
+
     setupTheme();
     loadState();
     renderAll();
+
+    if (window.i18n && window.i18n.onLanguageChange) {
+      window.i18n.onLanguageChange(() => {
+        renderAll();
+        updateCharCount();
+        if (updateActiveRateAlert) {
+          updateActiveRateAlert();
+        } else if (currentAlert) {
+          refreshAlert();
+        }
+      });
+    }
 
     chatInput.addEventListener('input', updateCharCount);
 

@@ -30,7 +30,12 @@ from wxodemo.config import Config  # noqa: E402
 AGENT_ID = "agent-123"
 SECRET = "super-secret-upstream-detail"
 WEB_DIR = Path(server.__file__).resolve().parent.parent / "web"
-GENERIC_ERROR = {"message": "An error occurred while processing your request."}
+GENERIC_ERROR = {
+    "code": "generic_error",
+    "message": "An error occurred while processing your request.",
+}
+FORM_NOTICE = {"code": "form_fallback", "text": FORM_FALLBACK_TEXT}
+RESET_NOTICE = {"code": "flow_reset", "text": RESET_NOTICE_TEXT}
 
 STREAM_LINES = [
     '{"id": "1", "event": "run.step.intermediate", "data": {"thread_id": "tid-999"}}',
@@ -167,14 +172,15 @@ def test_each_session_has_its_own_thread(client, app, stream):
     assert stream.calls[1]["thread_id"] is None  # session b did not inherit a's thread
 
 
-def test_form_content_is_streamed_as_plain_fallback_text(client, monkeypatch):
+def test_form_content_is_streamed_as_a_form_fallback_notice(client, monkeypatch):
     line = (
         'data: {"object": "thread.message.completed", '
         '"choices": [{"message": {"content": [{"response_type": "forms"}]}}]}'
     )
     monkeypatch.setattr(server, "iter_orchestrate_stream", FakeStream([line]))
     events = parse_sse(chat(client).text)
-    assert events[0] == ("delta", {"text": FORM_FALLBACK_TEXT})
+    assert events[0] == ("notice", FORM_NOTICE)
+    assert not [name for name, _ in events if name == "delta"]
     assert events[-1][0] == "done"
 
 
@@ -190,7 +196,8 @@ def test_stuck_flow_resets_the_thread_so_the_next_message_starts_fresh(client, a
     stuck = FakeStream(flow_notice_lines("A new flow has started. This chat session is dedicated."))
     monkeypatch.setattr(server, "iter_orchestrate_stream", stuck)
     events = parse_sse(chat(client).text)
-    assert ("delta", {"text": RESET_NOTICE_TEXT}) in events
+    assert ("notice", RESET_NOTICE) in events
+    assert all(RESET_NOTICE_TEXT not in data["text"] for name, data in events if name == "delta")
     assert events[-1] == ("done", {"session_id": "s1"})
     assert app.state.store.get_thread_id("s1") is None
 
@@ -208,7 +215,7 @@ def test_flow_that_finishes_with_an_answer_keeps_the_thread(client, app, monkeyp
     ]
     monkeypatch.setattr(server, "iter_orchestrate_stream", FakeStream(lines))
     events = parse_sse(chat(client).text)
-    assert ("delta", {"text": RESET_NOTICE_TEXT}) not in events
+    assert "notice" not in [name for name, _ in events]
     assert app.state.store.get_thread_id("s1") == "tid-flow"
 
 

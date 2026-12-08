@@ -147,7 +147,10 @@ def create_app(
                 get_logger().error("Chat streaming error: %s", exc, exc_info=True)
                 yield format_sse(
                     "error",
-                    {"message": "An error occurred while processing your request."},
+                    {
+                        "code": "generic_error",
+                        "message": "An error occurred while processing your request.",
+                    },
                 )
 
         return StreamingResponse(
