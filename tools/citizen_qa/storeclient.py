@@ -36,6 +36,11 @@ def store_kb_name(connection: dict | None = None) -> str:
 
 # Live check: a new file is listed after about 2 s and the index is ready again after 4 to 7 s.
 WAIT_SECONDS = 30
+# After a write: a name that is too long for the index is accepted and listed, and only then the
+# index goes to `error` (probe, Sub-task 0). Right after the write the status can still say `ready`
+# from before the rebuild, so `ready` is believed only after a rebuild was seen or this long.
+INDEX_CHECK_SECONDS = 15
+INDEX_TRUST_READY_AFTER = 6
 
 
 class Store:
@@ -64,6 +69,34 @@ class Store:
 
     def _wait(self) -> None:
         self.client.wait_ready(self.kb_id, seconds=self.wait_seconds, step=2, sleep=self.sleep)
+
+    def index_status(self) -> str:
+        """Current built-in index status ('ready', 'error', etc.). Raises KbError."""
+        info = self.client.status(self.kb_id)
+        fallback = "ready" if info.get("ready") else "unknown"
+        return str(info.get("built_in_index_status") or fallback)
+
+    def await_index(self, seconds: int = INDEX_CHECK_SECONDS, step: int = 2,
+                    trust_ready_after: int = INDEX_TRUST_READY_AFTER) -> str:
+        """Poll after a write; return 'error', 'ready' or the last status when the time is up.
+
+        'ready' is returned only once a rebuild was seen or `trust_ready_after` seconds have
+        passed, because the status can still show the old 'ready' right after the write.
+        Raises KbError.
+        """
+        waited = 0
+        saw_rebuilding = False
+        while True:
+            last = self.index_status()
+            if last == "error":
+                return last
+            saw_rebuilding = saw_rebuilding or last != "ready"
+            if last == "ready" and (saw_rebuilding or waited >= trust_ready_after):
+                return last
+            if waited >= seconds:
+                return last
+            self.sleep(step)
+            waited += step
 
     def add(self, file_name: str, record_type: str, existing: list[str] | None = None) -> str:
         """Write one new file. Returns 'written' or 'exists' (nothing written). Raises KbError.
@@ -94,23 +127,26 @@ def _failed(exc: "kbclient.KbError") -> dict:
 # ---------------------------------------------------------------------------
 # Writes. Each returns a result dict, never raises.
 # ---------------------------------------------------------------------------
-def record_gap(store: Store, category: str, language: str, restatement: str,
-               when=None, ascii_fold: bool | None = None) -> dict:
+def record_gap(store: Store, category: str, language: str, question: str,
+               when=None) -> dict:
     """Log one unanswered question. Groups it with a live gap of the same category and language.
 
-    `category` is 'city' or 'not_city' (empty means city).
+    `category` is 'city' or 'not_city' (empty means city). `question` is the citizen's raw question
+    text; it is stored as given (digits and '@' included), shortened only to fit the file-name cap.
     Result: logged (bool), gap_id (L-xxxxxx), times_asked (events of that gap after this one),
-    new_gap (bool); or logged False with a reason (UNKNOWN_CATEGORY, NO_WORDS, CAP_REACHED, or a
-    KbError code). Words with digits or '@' are dropped before anything is written.
+    new_gap (bool), truncated (bool, the stored text is shorter than the given text), file_name;
+    or logged False with a reason (UNKNOWN_CATEGORY, NO_WORDS, CAP_REACHED, INDEX_ERROR, or a
+    KbError code).
     """
     try:
         code = storecodec.normalize_category(category)
     except ValueError as exc:
         return {"logged": False, "error_code": "UNKNOWN_CATEGORY", "message": str(exc)}
-    tokens = storecodec.sanitize_tokens(restatement, ascii_fold)
-    if not tokens:
+    try:
+        text, truncated = storecodec.fit_question(question, code, language)
+    except ValueError:
         return {"logged": False, "error_code": "NO_WORDS",
-                "message": "Nothing storable was left after removing digits and addresses."}
+                "message": "The question text is empty."}
     when = when or storecodec.now_utc()
     try:
         names = store.names()
@@ -118,16 +154,16 @@ def record_gap(store: Store, category: str, language: str, restatement: str,
         if storecodec.total_events(decoded) >= storecodec.MAX_EVENTS_TOTAL:
             return {"logged": False, "error_code": "CAP_REACHED",
                     "message": "The store holds the maximum number of events."}
-        key = storecodec.match_key(tokens, code, language, decoded)
+        key = storecodec.match_key(text, code, language, decoded)
         new_gap = key is None
         if new_gap:
-            key = storecodec.new_key(code, language, tokens, decoded)
+            key = storecodec.new_key(code, language, text, decoded)
         elif storecodec.events_for_key(decoded, key) >= storecodec.MAX_EVENTS_PER_KEY:
             return {"logged": False, "error_code": "CAP_REACHED", "gap_id": "L-" + key.upper(),
                     "message": "This gap already holds the maximum number of events."}
         stamp_when = when
         for _ in range(10):  # a name that exists is a new file name one second later
-            name = storecodec.encode_gap(code, language, tokens, key, stamp_when)
+            name = storecodec.encode_gap(code, language, text, key, stamp_when)
             if name not in names:
                 break
             stamp_when = stamp_when + timedelta(seconds=1)
@@ -135,13 +171,16 @@ def record_gap(store: Store, category: str, language: str, restatement: str,
             return {"logged": False, "error_code": "NAME_TAKEN",
                     "message": "Could not find a free file name."}
         store.add(name, "GAP", names)
+        if store.await_index() == "error":
+            return {"logged": False, "error_code": "INDEX_ERROR",
+                    "message": "The knowledge base index is in error state."}
     except kbclient.KbError as exc:
         return _failed(exc)
     except ValueError as exc:
         return {"logged": False, "error_code": "INVALID", "message": str(exc)}
     asked = storecodec.events_for_key(decoded, key) + 1
     return {"logged": True, "gap_id": "L-" + key.upper(), "times_asked": asked,
-            "new_gap": new_gap, "file_name": name}
+            "new_gap": new_gap, "truncated": truncated, "file_name": name}
 
 
 def record_resolved(store: Store, gap_id: str, entry_id: str, version: int) -> dict:

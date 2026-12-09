@@ -85,42 +85,64 @@ def test_log_unanswered_question_happy_path(monkeypatch):
 
     data = _call_log(
         language="English",
-        neutral_restatement="Can I get a fishing permit for Lake Koivuranta?",
+        original_question="Can I get a fishing permit for Lake Koivuranta?",
         category="city",
     )
     assert data["status"] == "ok"
     assert data["logged"] is True
     assert data["gap_id"].startswith("L-")
+    assert data["truncated"] is False
     assert len(fake.written) == 1
+    file_name = list(fake.written.keys())[0]
+    rec = codec.decode_name(file_name)
+    assert rec["question"] == "Can I get a fishing permit for Lake Koivuranta?"
 
 
-def test_log_unanswered_question_redaction(monkeypatch):
+def test_log_unanswered_question_verbatim_with_digits_and_at(monkeypatch):
     fake = CustomStoreWxo()
     _mock_store_env(monkeypatch, fake)
 
-    # Contains phone numbers, emails, digits
+    raw = "Matti Meikäläinen 0401234567 matti@example.fi kysyi laituripaikkaa klo 14:00"
     data = _call_log(
         language="Finnish",
-        neutral_restatement="Matti Meikalainen 0401234567 matti@example.fi kysyi laituripaikkaa",
+        original_question=raw,
         category="city",
     )
     assert data["status"] == "ok"
     assert data["logged"] is True
+    assert data["truncated"] is False
 
-    # Check written file name does not contain digits, phone numbers or email
+    # Check written file name decodes back to the verbatim raw text
     file_name = list(fake.written.keys())[0]
-    assert "0401234567" not in file_name
-    assert "matti@example.fi" not in file_name
-    assert "@" not in file_name
+    rec = codec.decode_name(file_name)
+    assert rec["question"] == raw
 
 
-def test_log_unanswered_question_only_digits_or_emails_fails_gracefully(monkeypatch):
+def test_log_unanswered_question_truncation_flag(monkeypatch):
+    fake = CustomStoreWxo()
+    _mock_store_env(monkeypatch, fake)
+
+    long_question = "Mitä lupia tarvitaan rantasaunan rakentamiseen? " * 15  # > 500 chars
+    data = _call_log(
+        language="fi",
+        original_question=long_question,
+        category="city",
+    )
+    assert data["status"] == "ok"
+    assert data["logged"] is True
+    assert data["truncated"] is True
+    file_name = list(fake.written.keys())[0]
+    rec = codec.decode_name(file_name)
+    assert len(rec["question"]) == 500
+
+
+def test_log_unanswered_question_empty_text_fails_gracefully(monkeypatch):
     fake = CustomStoreWxo()
     _mock_store_env(monkeypatch, fake)
 
     data = _call_log(
         language="Finnish",
-        neutral_restatement="040-1234567 user@test.fi 12345",
+        original_question="   ",
         category="city",
     )
     assert data["status"] == "error"
@@ -137,7 +159,7 @@ def test_log_unanswered_question_category_whitelist(monkeypatch):
     for bad in ("SPORTS", "PARK"):
         data = _call_log(
             language="en",
-            neutral_restatement="Where can I play football?",
+            original_question="Where can I play football?",
             category=bad,
         )
         assert data["status"] == "error"
@@ -148,11 +170,12 @@ def test_log_unanswered_question_category_whitelist(monkeypatch):
     # not_city is logged as GAP_NOTCITY_...
     data = _call_log(
         language="en",
-        neutral_restatement="Where can I play football?",
+        original_question="Where can I play football?",
         category="not_city",
     )
     assert data["status"] == "ok" and data["logged"] is True
     assert list(fake.written)[0].startswith("GAP_NOTCITY_en_")
+
 
 def test_log_unanswered_question_missing_connection(monkeypatch):
     # Simulate missing / unconfigured connection
@@ -163,7 +186,7 @@ def test_log_unanswered_question_missing_connection(monkeypatch):
 
     data = _call_log(
         language="en",
-        neutral_restatement="Can I get a parking permit?",
+        original_question="Can I get a parking permit?",
         category="city",
     )
     assert data["status"] == "error"
@@ -177,12 +200,37 @@ def test_log_unanswered_question_store_down_graceful(monkeypatch):
 
     data = _call_log(
         language="en",
-        neutral_restatement="Can I get a parking permit?",
+        original_question="Can I get a parking permit?",
         category="city",
     )
     assert data["status"] == "error"
     assert data["logged"] is False
     assert data["error_code"] == "WRITE_FAILED"
+
+
+def test_log_unanswered_question_index_error_detected(monkeypatch):
+    class IndexErrorFake(CustomStoreWxo):
+        def __call__(self, method, url, headers, body):
+            if url.endswith("/status") and method == "GET" and len(self.written) > 0:
+                self.calls.append((method, url))
+                docs = [{"id": f"d-{i}", "metadata": {"original_file_name": n}}
+                        for i, n in enumerate(self.files)]
+                return 200, json.dumps({
+                    "built_in_index_status": "error", "ready": False, "documents": docs,
+                })
+            return super().__call__(method, url, headers, body)
+
+    fake = IndexErrorFake()
+    _mock_store_env(monkeypatch, fake)
+
+    data = _call_log(
+        language="en",
+        original_question="Can I get a parking permit?",
+        category="city",
+    )
+    assert data["status"] == "error"
+    assert data["logged"] is False
+    assert data["error_code"] == "INDEX_ERROR"
 
 
 def test_log_unanswered_question_total_caps_reached(monkeypatch):
@@ -196,7 +244,7 @@ def test_log_unanswered_question_total_caps_reached(monkeypatch):
 
     data = _call_log(
         language="en",
-        neutral_restatement="Can I get a parking permit?",
+        original_question="Can I get a parking permit?",
         category="city",
     )
     assert data["status"] == "error"
@@ -208,7 +256,7 @@ def test_log_unanswered_question_per_key_cap_reached(monkeypatch):
     # Fill one live gap with MAX_EVENTS_PER_KEY (25) events
     key = "a1b2c3"
     files = [
-        codec.encode_gap("city", "en", ["resident", "parking"], key, WHEN + timedelta(seconds=i))
+        codec.encode_gap("city", "en", "resident parking", key, WHEN + timedelta(seconds=i))
         for i in range(codec.MAX_EVENTS_PER_KEY)
     ]
     fake = CustomStoreWxo(files=files)
@@ -216,7 +264,7 @@ def test_log_unanswered_question_per_key_cap_reached(monkeypatch):
 
     data = _call_log(
         language="en",
-        neutral_restatement="resident parking permit details",
+        original_question="resident parking permit details",
         category="city",
     )
     assert data["status"] == "error"
@@ -241,7 +289,7 @@ def test_log_unanswered_question_custom_store_kb(monkeypatch):
 
     data = _call_log(
         language="en",
-        neutral_restatement="Can I get a parking permit?",
+        original_question="Can I get a parking permit?",
         category="city",
     )
     assert data["status"] == "ok"
@@ -285,8 +333,8 @@ def test_list_unanswered_questions_merges_baseline_and_live(monkeypatch):
     key = "f1f2f3"
     t1 = WHEN + timedelta(seconds=1)
     files = [
-        codec.encode_gap("city", "en", ["lake", "fishing", "permit"], key, WHEN),
-        codec.encode_gap("city", "en", ["lake", "fishing", "permit"], key, t1),
+        codec.encode_gap("city", "en", "lake fishing permit", key, WHEN),
+        codec.encode_gap("city", "en", "lake fishing permit", key, t1),
     ]
     fake = CustomStoreWxo(files=files)
     _mock_store_env(monkeypatch, fake)
@@ -295,22 +343,25 @@ def test_list_unanswered_questions_merges_baseline_and_live(monkeypatch):
     assert data["status"] == "found"
     assert data["total"] == 6  # 5 baseline + 1 live gap
 
-    # Check baseline rows remain untouched
+    # Check baseline rows remain untouched (no asked_as key)
     u002 = next(g for g in data["gaps"] if g["gap_id"] == "U-002")
     assert u002["times_asked"] == 4
     assert u002["category"] == "city"
+    assert "question" in u002 and "asked_as" not in u002
 
     # Check live gap row
     live = next(g for g in data["gaps"] if g["gap_id"] == "L-F1F2F3")
     assert live["times_asked"] == 2
     assert live["category"] == "city"
     assert live["language"] == "en"
+    assert live["question"] == "lake fishing permit"
+    assert live["asked_as"] == ["lake fishing permit"]
 
 
 def test_list_unanswered_questions_category_filter(monkeypatch):
     key = "f1f2f3"
     files = [
-        codec.encode_gap("not_city", "en", ["football", "league"], key, WHEN),
+        codec.encode_gap("not_city", "en", "football league", key, WHEN),
     ]
     fake = CustomStoreWxo(files=files)
     _mock_store_env(monkeypatch, fake)
@@ -339,7 +390,7 @@ def test_list_unanswered_questions_sort_and_limit_10(monkeypatch):
         key = f"a0b0c{i}"
         for s in range(10):
             ts = WHEN + timedelta(seconds=s)
-            tokens = [f"sana{chr(97+i)}", "roskis"]
+            tokens = f"sana{chr(97+i)} roskis"
             files.append(codec.encode_gap("city", "fi", tokens, key, ts))
 
     fake = CustomStoreWxo(files=files)
@@ -360,7 +411,7 @@ def test_list_unanswered_questions_resolved_gap_hidden(monkeypatch):
     # Resolve U-002 and a live gap L-A1B2C3
     live_key = "a1b2c3"
     files = [
-        codec.encode_gap("city", "en", ["parking", "permit"], live_key, WHEN),
+        codec.encode_gap("city", "en", "parking permit", live_key, WHEN),
         codec.encode_res("U-002", "QA-005", 1),
         codec.encode_res("L-A1B2C3", "QA-006", 1),
     ]
@@ -468,7 +519,7 @@ def test_manage_promote_already_city(monkeypatch):
 def test_manage_dismiss_and_promote_live_gap(monkeypatch):
     key = "c1c2c3"
     files = [
-        codec.encode_gap("not_city", "en", ["private", "taxi", "booking"], key, WHEN),
+        codec.encode_gap("not_city", "en", "private taxi booking", key, WHEN),
     ]
     fake = CustomStoreWxo(files=files)
     _mock_store_env(monkeypatch, fake)

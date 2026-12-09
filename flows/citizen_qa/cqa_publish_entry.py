@@ -184,11 +184,18 @@ if not raw:
         pass
 
 flow.private.write_result = raw
-# The gap fields come last in the tool result. A gap that could not be closed (gap_resolved false,
-# gap_error_code) must not make a stored entry look like a failed write, so only the part before
-# them decides whether the entry was stored.
+# The mirror and gap fields come last in the tool result. A mirror that failed (mirror_written
+# false, mirror_error_code) or a gap that could not be closed (gap_resolved false, gap_error_code)
+# must not make a stored entry look like a failed write, so only the part before them decides
+# whether the entry was stored.
 cut = raw.find("gap_id")
-head = raw if cut < 0 else raw[:cut]
+mcut = raw.find("mirror_written")
+ends = [c for c in (cut, mcut) if c >= 0]
+head = raw[:min(ends)] if ends else raw
+mirror_text = ""
+if mcut >= 0 and '"mirror_written":false' in raw.lower().replace(' ', '').replace("'", '"'):
+    mirror_text = (" The entry text could not be saved for the entry list, so the maintainer list "
+                   "may show this version without text.")
 gap_text = ""
 if cut >= 0:
     if '"gap_resolved":true' in raw.lower().replace(' ', '').replace("'", '"'):
@@ -203,8 +210,8 @@ if "stored" in head and "false" not in low and "rejected" not in low and "error"
     flow.private.message = (
         "APPROVED AND STORED. " + str(flow.input.entry_id) + " version " + str(flow.input.version)
         + " is now in the knowledge base as a new document. Old versions are kept as an audit trail. "
-        + "The search index can take a short while before citizens get the new answer." + gap_text
-        + " Details: " + raw
+        + "The search index can take a short while before citizens get the new answer."
+        + mirror_text + gap_text + " Details: " + raw
     )
 elif raw:
     flow.private.stored = "no"

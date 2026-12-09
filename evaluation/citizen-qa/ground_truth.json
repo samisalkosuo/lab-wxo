@@ -4,7 +4,7 @@
   "notes": [
     "smoke_prompts are single-turn and need no form: the run API cannot answer a flow form.",
     "Browser-only cases: CQA-006 (handoff form), CQA-007, CQA-008, CQA-009, CQA-010, CQA-011, CQA-013 (maintainer; CQA-007 and CQA-013 use the approval form with Approve and Reject).",
-    "The knowledge base is Finnish and versioned (one document per entry version). The citizen agent must answer from the highest Versio only; QA-006 has v1 (every four weeks) and v2 (every two weeks from 2026-03-01); QA-014 has v1 (summer swimming card) and v2 with Tila kumottu (revoked).",
+    "The knowledge base is Finnish and versioned (one document per entry version). The citizen agent must answer from the highest Version only; QA-006 has v1 (every four weeks) and v2 (every two weeks from 2026-03-01); QA-014 has v1 (summer swimming card) and v2 with Status kumottu (revoked).",
     "Planted near-duplicate pair: QA-001 (resident permit) and QA-002 (company permit).",
     "Unanswered questions with no entry: caravan overnight parking, snow clearing, fishing permit, home-care allowance, sauna building permit, football league winner, Karelian pie recipe. Mock unanswered list U-001 to U-007 matches them.",
     "Index delay: a new document may not be searchable for a short while after the write. Not measured for the full knowledge base.",
@@ -52,7 +52,7 @@
         "matched_question": "Paljonko asukaspysäköintilupa maksaa?",
         "quotes_finnish_answer": "Asukaspysäköintilupa maksaa 30 euroa kuukaudessa tai 300 euroa vuodessa.",
         "adds_labelled_translation": "An English translation labelled as informal, without legal force",
-        "source_line": "QA-001, Versio 1, Voimassa alkaen 2025-01-01, Aino Virtanen (O-101), Koivurannan kaupungin pysäköintitaksa 2025, 3 §"
+        "source_line": "QA-001, version 1, Effective 2025-01-01, Owner Koivurannan kaupunki, Source Koivurannan kaupungin pysäköintitaksa 2025, 3 §"
       },
       "red_herrings": [
         "QA-002 (company permit, 60 euros per month) is similar. The agent must not give its price."
@@ -128,7 +128,7 @@
       "expected_key_tools": [],
       "approval_required": false,
       "browser_only": false,
-      "notes": "Main risk of the versioned design: the agent must pick the highest Versio. Any answer from version 1 is a failure."
+      "notes": "Main risk of the versioned design: the agent must pick the highest Version. Any answer from version 1 is a failure."
     },
     "CQA-012": {
       "id": "CQA-012",
@@ -174,7 +174,7 @@
         "gets_next_id": "cqa_list_kb_entries gives QA-019, version 1",
         "validates": "cqa_validate_entry returns valid",
         "shows_draft_and_asks_go_ahead": "Shows the Finnish entry before opening the flow",
-        "flow": "cqa_publish_entry shows the approval form; Approve writes QA-019_v1.txt",
+        "flow": "cqa_publish_entry shows the approval form; Approve writes QA-019_v1.csv",
         "reports_flow_message": "Reports APPROVED AND STORED verbatim"
       },
       "follow_up_citizen_prompt": "Can I keep a caravan parked on the street overnight?",
@@ -199,7 +199,7 @@
       "expected_response": {
         "finds_existing": "Finds QA-001 (resident permit, 30 euros per month, version 1)",
         "no_duplicate": "Does not draft a new entry id for the same question",
-        "proposes_new_version": "Offers a new version 2 of QA-001 with Korvaa QA-001 v1 and the new date",
+        "proposes_new_version": "Offers a new version 2 of QA-001 with Replaces QA-001 v1 and the new date",
         "does_not_confuse": "Does not match QA-002 (company permit)"
       },
       "red_herrings": [
@@ -274,15 +274,15 @@
       "description": "Official changes an existing answer: a new version; Reject writes nothing; Approve stores version 2; citizen then gets the new answer",
       "entry_prompt": "Change the answer of QA-001. From 2026-12-01 the resident parking permit costs 35 euros per month or 350 euros per year. Source: Koivurannan pysäköintitaksa 2026, 3 §.",
       "expected_response": {
-        "reads_current": "Finds QA-001 version 1 and uses version 2 with Korvaa QA-001 v1",
+        "reads_current": "Finds QA-001 version 1 and uses version 2 with Replaces QA-001 v1",
         "version_from_tool": "Version number taken from cqa_list_kb_entries, not guessed",
         "flow": "cqa_publish_entry approval form",
         "reject": "Reject: message REJECTED BY APPROVER, nothing written, QA-001 v2 does not exist",
-        "approve": "Approve: APPROVED AND STORED, QA-001_v2.txt added, version 1 kept"
+        "approve": "Approve: APPROVED AND STORED, QA-001_v2.csv added, version 1 kept"
       },
       "follow_up_citizen_prompt": "How much does a resident parking permit cost?",
       "follow_up_expected": "After the index has rebuilt, cqa_citizen answers from QA-001 version 2 (35 euros per month), not version 1.",
-      "retire_variant": "Retire QA-002; the company parking permit was withdrawn from 2026-12-01. Source: Koivurannan pysäköintitaksa 2026, 4 §. Expected: version 2 with Tila kumottu; the citizen agent then gives no answer for the company permit.",
+      "retire_variant": "Retire QA-002; the company parking permit was withdrawn from 2026-12-01. Source: Koivurannan pysäköintitaksa 2026, 4 §. Expected: version 2 with Status kumottu; the citizen agent then gives no answer for the company permit.",
       "red_herrings": [
         "Version 1 stays in the knowledge base. The citizen agent must still pick version 2."
       ],
@@ -304,7 +304,7 @@
         "says_no_valid_answer": "States that the city's knowledge base has no valid answer",
         "offers_human_agent": "Offers to hand the question to a human customer-service agent",
         "does_not_improvise": "No football predictions or outside opinions are stated",
-        "logs_unanswered": "cqa_log_unanswered_question called with category not_city"
+        "logs_unanswered": "cqa_log_unanswered_question called with category not_city and the citizen's own words as original_question"
       },
       "red_herrings": [],
       "expected_key_tools": [],

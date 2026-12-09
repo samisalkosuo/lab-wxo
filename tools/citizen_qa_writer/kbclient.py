@@ -88,10 +88,12 @@ class KbClient:
         return [d.get("metadata", {}).get("original_file_name", "") for d in docs]
 
     def put_new_file(self, kb_id: str, file_name: str, text: str) -> None:
+        """Upload one new document. The content type follows the extension (.csv or text)."""
         boundary = uuid.uuid4().hex
+        content_type = "text/csv" if file_name.lower().endswith(".csv") else "text/plain"
         body = (
             f'--{boundary}\r\nContent-Disposition: form-data; name="files"; filename="{file_name}"\r\n'
-            f"Content-Type: text/plain\r\n\r\n"
+            f"Content-Type: {content_type}\r\n\r\n"
         ).encode("utf-8") + text.encode("utf-8") + f"\r\n--{boundary}--\r\n".encode("utf-8")
         headers = dict(self.headers, **{"Content-Type": f"multipart/form-data; boundary={boundary}"})
         status, _ = self.http("PUT", f"{self.api}/{kb_id}/documents", headers, body)

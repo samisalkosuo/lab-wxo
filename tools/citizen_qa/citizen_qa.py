@@ -95,8 +95,8 @@ def cqa_list_unanswered_questions(category: str | None = "city") -> str:
             to return both categories as separate sections.
 
     Returns:
-        str: JSON list of gaps (gap_id, language, category, times_asked, last_asked, question),
-             up to 10.
+        str: JSON list of gaps (gap_id, language, category, times_asked, last_asked, question,
+             asked_as), up to 10.
     """
     raw = (category or "").strip().lower()
     if raw == "all":
@@ -137,7 +137,7 @@ def cqa_list_unanswered_questions(category: str | None = "city") -> str:
 @tool(expected_credentials=[{"app_id": KB_APP_ID, "type": ConnectionType.KEY_VALUE}])
 def cqa_log_unanswered_question(
     language: str,
-    neutral_restatement: str,
+    original_question: str,
     category: str | None = "city",
 ) -> str:
     """Log a question the knowledge base could not answer, for review by city officials.
@@ -145,8 +145,9 @@ def cqa_log_unanswered_question(
     Call this once when you determine the city knowledge base has no valid answer for the
     citizen's question, before offering a handoff or giving your final reply.
 
-    Provide a neutral summary of the intent in Finnish or English (no personal details, no
-    names, phone numbers, email addresses or digits).
+    Provide the citizen's original question verbatim in their language as original_question.
+    The raw text is stored (visible to city officials for drafting answers; never shown back to
+    the citizen). Long questions are capped at 500 characters.
 
     Category: 'city' (default) if the question is about city services, or 'not_city' if the
     question is not about city services (e.g. general chit-chat, private businesses, other
@@ -157,11 +158,11 @@ def cqa_log_unanswered_question(
 
     Args:
         language (str): The citizen's language (for example 'Finnish', 'English', 'sv').
-        neutral_restatement (str): Neutral summary of question intent without personal data.
+        original_question (str): The citizen's raw question verbatim in their language.
         category (str): Question category: 'city' (default) or 'not_city'.
 
     Returns:
-        str: JSON with logged (true or false).
+        str: JSON with logged (true or false), gap_id (L-xxxxxx), and truncated (bool).
     """
     try:
         cat = storecodec.normalize_category(category)
@@ -183,12 +184,13 @@ def cqa_log_unanswered_question(
                 "error_code": "STORE_UNAVAILABLE",
                 "message": "Store is unavailable or connection is not configured.",
             }, indent=2, ensure_ascii=False)
-        res = storeclient.record_gap(store, cat, language, neutral_restatement)
+        res = storeclient.record_gap(store, cat, language, original_question)
         if res.get("logged"):
             return json.dumps({
                 "status": "ok",
                 "logged": True,
                 "gap_id": res.get("gap_id"),
+                "truncated": res.get("truncated", False),
             }, indent=2, ensure_ascii=False)
         return json.dumps({
             "status": "error",
@@ -309,6 +311,7 @@ def cqa_validate_entry(
         source (str): Legal or official source, for example a regulation or decision reference.
         replaces (str): For version 2 or higher, the previous version, for example 'QA-001 v1'.
         paraphrases (str): Other ways to ask the same question, in Finnish, separated by semicolons.
+            At most 3; a fourth is refused with TOO_MANY_PARAPHRASES.
 
     Returns:
         str: JSON with valid (bool), problems (each with field, code, message), and, when valid,

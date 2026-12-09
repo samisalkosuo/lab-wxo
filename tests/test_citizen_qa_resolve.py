@@ -115,7 +115,7 @@ def test_entry_stored_then_live_gap_is_resolved_and_leaves_the_open_list():
     assert out["status"] == "stored" and out["stored"] is True
     assert out["gap_id"] == gap and out["gap_resolved"] is True
     assert "gap_error_code" not in out and gap in out["gap_note"]
-    assert fake.files["kb-faq"] == ["QA-019_v1.txt"]
+    assert fake.files["kb-faq"] == ["QA-019_v1.csv"]
     assert f"RES_{gap}_QA-019_v1.txt" in fake.files["kb-store"]
     assert gap not in open_gap_ids(fake)
 
@@ -140,7 +140,8 @@ def test_resolving_the_same_gap_twice_is_idempotent():
     fake = TwoKbWxo(store_files=["RES_U-001_QA-019_v1.txt"])
     out = run(fake, "U-001")
     assert out["gap_resolved"] is True and "already closed" in out["gap_note"]
-    assert fake.files["kb-store"] == ["RES_U-001_QA-019_v1.txt"]
+    res = [n for n in fake.files["kb-store"] if n.startswith("RES_")]
+    assert res == ["RES_U-001_QA-019_v1.txt"]
 
 
 def test_store_kb_override_is_used():
@@ -162,7 +163,7 @@ def test_store_kb_override_is_used():
 def test_entry_stays_published_when_the_res_write_fails(fake):
     out = run(fake, "U-002")
     assert out["status"] == "stored" and out["stored"] is True
-    assert fake.files["kb-faq"] == ["QA-019_v1.txt"]
+    assert fake.files["kb-faq"] == ["QA-019_v1.csv"]
     assert out["gap_id"] == "U-002" and out["gap_resolved"] is False
     assert out["gap_error_code"] in {"WRITE_FAILED", "KB_NOT_FOUND"}
     assert "could not be marked as resolved" in out["gap_note"]
@@ -192,14 +193,15 @@ def test_unreachable_store_auth_failure_is_reported_without_raising(monkeypatch)
 # ---------------------------------------------------------------------------
 # No gap id: exactly as before
 # ---------------------------------------------------------------------------
-def test_without_gap_id_result_and_calls_are_unchanged_and_the_store_is_not_touched():
+def test_without_gap_id_the_result_has_the_mirror_fields_and_no_gap_fields():
     fake = TwoKbWxo()
     out = run(fake)
     assert list(out) == ["status", "stored", "file_name", "reference", "entry_status",
-                         "effective_date", "index_status", "note"]
+                         "effective_date", "index_status", "note", "mirror_written",
+                         "mirror_shards"]
     assert out["note"] == "The document is stored."
-    assert fake.store_calls() == []
-    assert fake.files["kb-store"] == []
+    assert out["mirror_written"] is True and out["mirror_shards"] == 1
+    assert [n for n in fake.files["kb-store"] if not n.startswith("ENT_")] == []
 
 
 @pytest.mark.parametrize("empty", ["", "   ", None])
@@ -207,11 +209,12 @@ def test_empty_gap_id_behaves_like_no_gap_id(empty):
     fake = TwoKbWxo()
     out = cqa_writer.write_entry(good(), "key-secret", API, http=fake, sleep=lambda s: None,
                                  gap_id=empty)
-    assert "gap_id" not in out and fake.store_calls() == []
+    assert "gap_id" not in out
+    assert [n for n in fake.files["kb-store"] if not n.startswith("ENT_")] == []
 
 
 def test_rejected_or_conflicting_entries_never_touch_the_store():
-    fake = TwoKbWxo(faq_files=["QA-019_v1.txt"])
+    fake = TwoKbWxo(faq_files=["QA-019_v1.csv"])
     conflict = run(fake, "U-001")  # version 1 again
     assert conflict["error_code"] == "VERSION_CONFLICT" and "gap_id" not in conflict
     invalid = run(fake, "U-001", good(answer=""))
@@ -229,7 +232,7 @@ def test_invalid_gap_id_still_stores_the_entry_but_closes_nothing(bad):
     out = run(fake, bad)
     assert out["stored"] is True and out["gap_resolved"] is False
     assert out["gap_error_code"] == "INVALID_GAP_ID" and "not valid" in out["gap_note"]
-    assert fake.store_calls() == [] and fake.files["kb-store"] == []
+    assert [n for n in fake.files["kb-store"] if not n.startswith("ENT_")] == []
 
 
 # ---------------------------------------------------------------------------
@@ -250,11 +253,11 @@ def test_tool_passes_gap_id_and_the_store_kb_setting(monkeypatch):
     assert "RES_U-005_QA-019_v1.txt" in fake.files["kb-store"]
 
 
-def test_tool_without_gap_id_matches_todays_result(monkeypatch):
+def test_tool_without_gap_id_stores_and_mirrors_but_closes_no_gap(monkeypatch):
     fake = TwoKbWxo()
     _patch_tool_env(monkeypatch, fake, {"api_key": "k", "url": API})
     out = json.loads(cqa_writer.cqa_write_kb_entry.fn(**good()))
-    assert out["status"] == "stored" and "gap_id" not in out and fake.store_calls() == []
+    assert out["status"] == "stored" and "gap_id" not in out and out["mirror_written"] is True
 
 
 def test_tool_signature_has_gap_id_as_the_last_optional_argument():
@@ -346,7 +349,7 @@ def _result_message(raw, gap_id=""):
     return private
 
 
-def test_result_message_without_gap_id_is_exactly_the_old_one():
+def test_result_message_without_gap_id_is_the_old_one_when_the_mirror_worked():
     raw = json.dumps(run(TwoKbWxo()), indent=2)
     private = _result_message(raw)
     assert private.stored == "yes"
@@ -354,6 +357,14 @@ def test_result_message_without_gap_id_is_exactly_the_old_one():
         "APPROVED AND STORED. QA-019 version 1 is now in the knowledge base as a new "
         "document. Old versions are kept as an audit trail. The search index can take a short "
         "while before citizens get the new answer. Details: " + raw)
+
+
+def test_result_message_keeps_the_entry_stored_when_the_mirror_failed():
+    raw = json.dumps(run(TwoKbWxo(with_store=False)), indent=2)
+    assert '"mirror_written": false' in raw and "mirror_error_code" in raw
+    private = _result_message(raw)
+    assert private.stored == "yes" and private.message.startswith("APPROVED AND STORED.")
+    assert "could not be saved for the entry list" in private.message
 
 
 def test_result_message_reports_a_closed_gap():
@@ -372,6 +383,6 @@ def test_result_message_keeps_the_entry_stored_when_the_gap_could_not_be_closed(
 
 
 def test_result_message_still_reports_a_failed_entry_write_as_not_stored():
-    raw = json.dumps(run(TwoKbWxo(faq_files=["QA-019_v1.txt"]), "U-002"), indent=2)
+    raw = json.dumps(run(TwoKbWxo(faq_files=["QA-019_v1.csv"]), "U-002"), indent=2)
     private = _result_message(raw, "U-002")
     assert private.stored == "no" and private.message.startswith("APPROVED BUT NOT STORED.")

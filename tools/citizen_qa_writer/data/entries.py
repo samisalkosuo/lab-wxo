@@ -1,6 +1,8 @@
 """Knowledge base question-answer pairs for the Citizen QA scenario (fictional city of Koivuranta).
 
-Contains all baseline/seed entries (QA-001 through QA-018) plus known demo entries (QA-019 through QA-022).
+Contains the baseline/seed entries (QA-001 through QA-018, 20 versions). Each one has a matching
+CSV document in knowledge/citizen-qa/entries/. An entry that is only in this list would hide the
+text of a live entry with the same id, so nothing else belongs here.
 """
 
 from typing import Optional
@@ -324,102 +326,6 @@ ENTRIES = [
         ],
         "answer": "Osoitenumeron antaa rakennusvalvonta rakennusluvan myöntämisen jälkeen. Erillistä hakemusta ei tarvita, ja osoite ilmoitetaan lupapäätöksen mukana.",
         "source": "Koivurannan rakennusvalvonnan ohje, osoitteenanto 2025, 3 §",
-    },
-    {
-        "entry_id": "QA-019",
-        "version": 1,
-        "replaces": "",
-        "status": "voimassa",
-        "effective_date": "2025-01-01",
-        "owner": "Koivurannan kaupunki",
-        "question": "Saako kadulla pitää asuntovaunua yli yön?",
-        "paraphrases": [
-            "Asuntovaunun pysäköinti kadulla",
-            "Matkailuvaunu kadulla",
-            "Voiko asuntovaunua säilyttää kadulla",
-        ],
-        "answer": "Asuntovaunua saa pitää kadulla enintään 48 tuntia.",
-        "source": "Koivurannan pysäköintitaksa 2025, 11 §",
-    },
-    {
-        "entry_id": "QA-020",
-        "version": 1,
-        "replaces": "",
-        "status": "voimassa",
-        "effective_date": "2025-01-01",
-        "owner": "Koivurannan kaupunki",
-        "question": "Voiko kirjastosta lainata e-kirjoja?",
-        "paraphrases": [
-            "Voinko lainata e-kirjoja?",
-            "Onko e-kirjoja lainattavissa?",
-            "Saanko e-kirjoja kirjastosta?",
-        ],
-        "answer": "Kyllä, kirjastokortilla.",
-        "source": "Koivurannan kirjaston käyttösäännöt 2025, 4 §",
-    },
-    {
-        "entry_id": "QA-020",
-        "version": 2,
-        "replaces": "QA-020 v1",
-        "status": "voimassa",
-        "effective_date": "2026-12-04",
-        "owner": "Koivurannan kaupunki",
-        "question": "Voiko kirjastosta lainata e-kirjoja?",
-        "paraphrases": [
-            "Voinko lainata e-kirjoja?",
-            "Onko e-kirjoja lainattavissa?",
-            "Saanko e-kirjoja kirjastosta?",
-        ],
-        "answer": "Kyllä, kirjastokortilla ja henkilökortilla.",
-        "source": "Koivurannan kirjaston käyttösäännöt 2026, 4 §",
-    },
-    {
-        "entry_id": "QA-021",
-        "version": 1,
-        "replaces": "",
-        "status": "voimassa",
-        "effective_date": "2026-12-01",
-        "owner": "Koivurannan kaupunki",
-        "question": "Tarvitseeko kaupungin järvellä kalastaminen lupaa?",
-        "paraphrases": [
-            "Kalastuslupa järvelle",
-            "Saako järvellä onkia",
-            "Pilkkiminen kaupungin järvellä",
-        ],
-        "answer": "Onkiminen ja pilkkiminen ovat sallittuja ilman lupaa.",
-        "source": "Koivurannan kalastussääntö 2026, 2 §",
-    },
-    {
-        "entry_id": "QA-021",
-        "version": 2,
-        "replaces": "QA-021 v1",
-        "status": "voimassa",
-        "effective_date": "2026-12-04",
-        "owner": "Koivurannan kaupunki",
-        "question": "Tarvitseeko kaupungin järvellä kalastaminen lupaa?",
-        "paraphrases": [
-            "Kalastuslupa järvelle",
-            "Saako järvellä onkia",
-            "Pilkkiminen kaupungin järvellä",
-        ],
-        "answer": "Onkiminen ja pilkkiminen ovat sallittuja ilman lupaa. Viehekalastukseen tarvitaan kalastonhoitomaksu ja kaupungin vesialueen kalastuslupa.",
-        "source": "Koivurannan kalastussääntö 2026, 2 §",
-    },
-    {
-        "entry_id": "QA-022",
-        "version": 1,
-        "replaces": "",
-        "status": "voimassa",
-        "effective_date": "2025-01-01",
-        "owner": "Koivurannan kaupunki",
-        "question": "Miten ilmoitan rikkoutuneesta katuvalosta?",
-        "paraphrases": [
-            "Pimentynyt katuvalo",
-            "Katuvalon korjaus",
-            "Vikailmoitus katuvalo",
-        ],
-        "answer": "Rikkoutuneesta katuvalosta voi ilmoittaa kaupungin sähköisen vikailmoituspalvelun kautta tai puhelimitse asiakaspalveluun.",
-        "source": "Koivurannan katu- ja puisto-osasto 2025",
     },
 ]
 

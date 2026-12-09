@@ -13,9 +13,13 @@ An official says in plain words what to add, change or retire. The agent:
 4. validates the draft (`cqa_validate_entry`) and shows it for the official's go-ahead,
 5. opens the approval flow `cqa_publish_entry`; nothing is stored until the approver clicks Approve.
 
-Entry ids are `QA-<nnn>` (no topics); the next free number comes from `cqa_list_kb_entries`.
+Entry ids are `QA-<nnn>` (no topics); the next free number comes from `cqa_list_kb_entries`. A draft has the question,
+at most 3 similar questions (each becomes its own CSV row), the answer and the source, together at most 2500
+characters (`TOO_MANY_PARAPHRASES`, `TOO_LONG_IN_TOTAL`). A version listed with `text_available: false` is shown as
+having no readable text, never as an empty entry.
 
-It can also list what citizens ask that the city cannot answer (`cqa_list_unanswered_questions`). The valid
+It can also list what citizens ask that the city cannot answer (`cqa_list_unanswered_questions`), each with the
+citizen's full question and the other wordings asked (`asked_as`). The valid
 questions (`city`) and the questions the citizen agent judged not to be about city services (`not_city`) are shown
 as two separate tables. Only the valid list is used for drafting; a not-city question must be promoted first. When it
 drafts an entry for a listed question, the question is closed when the entry is published.
@@ -38,6 +42,6 @@ calls it only after the official confirms in chat.
 
 ## Who the official is
 
-There are no named users. Whoever is logged in to watsonx Orchestrate and opens this agent is treated as a city official. Access to the agent is the access control (set in WXO). The control in this repo is the human approver in `cqa_publish_entry`. New entries are owned by 'Koivurannan kaupunki'. The 20 seed entries keep their named owners.
+There are no named users. Whoever is logged in to watsonx Orchestrate and opens this agent is treated as a city official. Access to the agent is the access control (set in WXO). The control in this repo is the human approver in `cqa_publish_entry`. New entries are owned by 'Koivurannan kaupunki'. All 20 seed entries have the owner 'Koivurannan kaupunki'.
 
 The approval form and its Approve and Reject buttons can only be tested in the WXO chat in the browser.

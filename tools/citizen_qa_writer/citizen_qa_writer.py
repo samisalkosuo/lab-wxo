@@ -2,7 +2,13 @@
 
 Tools connecting to the live cqa_city_faq knowledge base via cqa_kb_writer connection:
   cqa_list_kb_entries  (read: lists entry ids and versions from KB file names)
+  cqa_get_kb_entry     (read: one entry with all its versions)
   cqa_write_kb_entry   (write: real write to KB, called only by cqa_publish_entry flow)
+
+A KB document cannot be read back, so the question and answer text of an entry comes from the
+built-in seed (data/entries.py) first and otherwise from the ENT mirror that write_entry stores in
+cqa_store (see storecodec.encode_ent). A version found in neither place is listed with
+text_available false and empty text.
 
 Tool names are prefixed cqa_ to keep them unique across the WXO instance.
 """
@@ -19,11 +25,13 @@ try:
     from . import entry as entry_mod
     from . import kbclient
     from . import storeclient
+    from . import storecodec
     from .data import entries as entries_data
 except ImportError:
     import entry as entry_mod
     import kbclient
     import storeclient
+    import storecodec
     try:
         from data import entries as entries_data
     except ImportError:
@@ -31,11 +39,12 @@ except ImportError:
 
 KB_NAME = "cqa_city_faq"
 KB_APP_ID = "cqa_kb_writer"  # key_value connection: api_key, url, optional iam_url and store_kb
-# Closing a gap writes one file to cqa_store, a different knowledge base from cqa_city_faq, so the
-# wait for the entry's own rebuild does not cover it. Store.add waits at most this many seconds for
-# the cqa_store index before the write and, after one failed write, once more (2 x 15 s at most).
-# It never waits for the rebuild that the RES write starts. Together with the entry write's own
-# 30 s the tool blocks for about 60 s in the worst case and about 5 s in the normal case.
+# Closing a gap or mirroring an entry writes files to cqa_store, a different knowledge base from
+# cqa_city_faq, so the wait for the entry's own rebuild does not cover it. Store.add waits at most
+# this many seconds for the cqa_store index before each write and, after one failed write, once
+# more (2 x 15 s at most per file). The RES write does not wait for the rebuild that it starts;
+# the ENT mirror waits for it once, after its last shard (Store.await_index). A one-shard mirror
+# adds about 5 s in the normal case; every further shard adds about one index rebuild.
 RES_WAIT_SECONDS = 15
 _GAP_ID_RE = re.compile(r"U-\d{3}|L-[0-9A-F]{6}")
 
@@ -63,18 +72,62 @@ def _kb_credentials():
     return (api_key, base_url, iam_url) if api_key and base_url else None
 
 
-_ENTRY_FILE_RE = re.compile(r"^(QA-(\d{3}))_v(\d+)\.txt$")
+_ENTRY_FILE_RE = re.compile(r"^(QA-(\d{3}))_v(\d+)\.csv$")
+_TEXT_KEYS = ("status", "effective_date", "question", "paraphrases", "answer", "source", "replaces")
+_LIST_NOTE = ("Lists all knowledge base entries with questions, answers, versions, status, and "
+              "effective dates.")
 
 
-def list_entries(api_key: str, base_url: str, iam_url: str = "", http=None) -> dict:
-    """Entry ids, version numbers, questions, and answers in the knowledge base."""
+def _client(api_key: str, base_url: str, iam_url: str, http) -> "kbclient.KbClient":
+    """Token and KB client. Raises KbError."""
     kw = {} if http is None else {"http": http}
+    return kbclient.KbClient(base_url, kbclient.get_token(api_key, iam_url, **kw), **kw)
+
+
+def _store_entries(client: "kbclient.KbClient", store_kb: str) -> tuple[dict, str]:
+    """Entries mirrored in the store as ({(entry_id, version): entry}, note). Never raises.
+
+    The note is empty when the store was read, otherwise it says that only the built-in entries
+    show their text.
+    """
     try:
-        token = kbclient.get_token(api_key, iam_url, **kw)
-        client = kbclient.KbClient(base_url, token, **kw)
+        store = storeclient.Store(client, client.find_kb_id(store_kb))
+        merged = storecodec.merge_entries(store.load())
+    except kbclient.KbError as exc:
+        return {}, (f"The entry store could not be read ({exc.code}), so only the built-in "
+                    "entries show their text; entries published later may have no text here.")
+    return {(e["entry_id"], e["version"]): e for e in merged}, ""
+
+
+def _version_record(entry_id: str, version: int, mirrored: dict) -> dict:
+    """One version with its text: the built-in seed first, then the ENT mirror, else empty.
+
+    The record has `text_available` (False when the version is in neither place) and, when the
+    text is missing, empty text fields and an empty status.
+    """
+    info = entries_data.get_entry(entry_id, version) or mirrored.get((entry_id, version))
+    if info is None:
+        return {"entry_id": entry_id, "version": version, "status": "", "effective_date": "",
+                "question": "", "paraphrases": [], "answer": "", "source": "", "replaces": "",
+                "text_available": False}
+    return {**info, "text_available": True}
+
+
+def list_entries(api_key: str, base_url: str, iam_url: str = "", http=None,
+                 store_kb: str = storeclient.STORE_KB_NAME) -> dict:
+    """Entry ids, version numbers, questions, and answers in the knowledge base.
+
+    The versions come from the file names in cqa_city_faq. The text comes from the built-in seed
+    first and otherwise from the ENT mirror in the store (a version published live). A version
+    in neither place has text_available false and empty text. If the store cannot be read the
+    seed alone is used and `note` says so; this never raises.
+    """
+    try:
+        client = _client(api_key, base_url, iam_url, http)
         names = client.file_names(client.find_kb_id(KB_NAME))
     except kbclient.KbError as exc:
         return {"status": "error", "error_code": exc.code, "message": exc.message}
+    mirrored, store_note = _store_entries(client, store_kb)
     entries = {}
     for name in names:
         m = _ENTRY_FILE_RE.match(name)
@@ -89,35 +142,18 @@ def list_entries(api_key: str, base_url: str, iam_url: str = "", http=None) -> d
         e = entries[entry_id]
         versions = sorted(e["versions"])
         latest_ver = versions[-1]
-        latest_info = entries_data.get_entry(entry_id, latest_ver) or {}
-
-        ver_details = []
-        for v in versions:
-            v_info = entries_data.get_entry(entry_id, v) or {}
-            ver_details.append({
-                "version": v,
-                "status": v_info.get("status", "voimassa"),
-                "effective_date": v_info.get("effective_date", ""),
-                "question": v_info.get("question", ""),
-                "paraphrases": v_info.get("paraphrases", []),
-                "answer": v_info.get("answer", ""),
-                "source": v_info.get("source", ""),
-                "replaces": v_info.get("replaces", ""),
-            })
-
+        records = {v: _version_record(entry_id, v, mirrored) for v in versions}
+        latest = records[latest_ver]
         rows.append({
             "entry_id": entry_id,
             "versions": versions,
             "latest_version": latest_ver,
             "next_version": latest_ver + 1,
-            "status": latest_info.get("status", "voimassa"),
-            "effective_date": latest_info.get("effective_date", ""),
-            "question": latest_info.get("question", ""),
-            "paraphrases": latest_info.get("paraphrases", []),
-            "answer": latest_info.get("answer", ""),
-            "source": latest_info.get("source", ""),
-            "replaces": latest_info.get("replaces", ""),
-            "all_versions": ver_details,
+            **{k: latest[k] for k in _TEXT_KEYS},
+            "text_available": latest["text_available"],
+            "all_versions": [
+                {"version": v, **{k: records[v][k] for k in _TEXT_KEYS},
+                 "text_available": records[v]["text_available"]} for v in versions],
         })
     numbers = [e["number"] for e in entries.values()]
     next_free = f"QA-{(max(numbers) + 1) if numbers else 1:03d}"
@@ -126,15 +162,68 @@ def list_entries(api_key: str, base_url: str, iam_url: str = "", http=None) -> d
         "total": len(rows),
         "entries": rows,
         "next_free_entry_id": next_free,
-        "note": "Lists all knowledge base entries with questions, answers, versions, status, and effective dates.",
+        "note": f"{_LIST_NOTE} {store_note}".strip(),
     }
+
+
+def get_entry_details(entry_id: str, api_key: str, base_url: str, iam_url: str = "", http=None,
+                      store_kb: str = storeclient.STORE_KB_NAME) -> dict:
+    """One entry with all its versions, text from the seed first and then the ENT mirror.
+
+    The versions are the ones in cqa_city_faq. If that knowledge base cannot be read, the
+    versions come from the seed and the mirror only and `note` says so. A version in neither
+    place has text_available false and empty text. Never raises; an unknown entry gives
+    error_code ENTRY_NOT_FOUND (or the KbError code when nothing is known and the KB failed).
+    """
+    eid = (entry_id or "").strip().upper()
+    kb_error = None
+    versions = None
+    mirrored: dict = {}
+    notes: list[str] = []
+    try:
+        client = _client(api_key, base_url, iam_url, http)
+        versions = _versions_in_kb(client.file_names(client.find_kb_id(KB_NAME)), eid)
+        mirrored, store_note = _store_entries(client, store_kb)
+        if store_note:
+            notes.append(store_note)
+    except kbclient.KbError as exc:
+        kb_error = exc
+    if versions is None:
+        versions = sorted({r["version"] for r in entries_data.get_all_versions(eid)})
+        notes.append(f"The knowledge base could not be read ({kb_error.code}), so the versions "
+                     "shown are the built-in ones.")
+    if not versions:
+        if kb_error is not None:
+            return {"status": "error", "error_code": kb_error.code, "message": kb_error.message}
+        return {"status": "error", "error_code": "ENTRY_NOT_FOUND",
+                "message": f"Entry '{entry_id}' was not found in the knowledge base.",
+                "hint": "Check the entry id (e.g. QA-001) using cqa_list_kb_entries."}
+    all_v = [_version_record(eid, v, mirrored) for v in versions]
+    latest = all_v[-1]
+    out = {
+        "status": "found",
+        "entry_id": eid,
+        "latest_version": latest["version"],
+        "status_value": latest["status"],
+        "effective_date": latest["effective_date"],
+        "question": latest["question"],
+        "paraphrases": latest["paraphrases"],
+        "answer": latest["answer"],
+        "source": latest["source"],
+        "replaces": latest["replaces"],
+        "text_available": latest["text_available"],
+        "all_versions": all_v,
+    }
+    if notes:
+        out["note"] = " ".join(notes)
+    return out
 
 
 def _versions_in_kb(file_names: list, entry_id: str) -> list:
     prefix = f"{entry_id}_v"
     found = []
     for name in file_names:
-        if name.startswith(prefix) and name.endswith(".txt") and name[len(prefix):-4].isdigit():
+        if name.startswith(prefix) and name.endswith(".csv") and name[len(prefix):-4].isdigit():
             found.append(int(name[len(prefix):-4]))
     return sorted(found)
 
@@ -183,13 +272,56 @@ def _resolve_gap(gap_id: str, entry: dict, api_key: str, base_url: str, iam_url:
                          "so it may still be listed as open.")}
 
 
+def _mirror_entry(entry: dict, api_key: str, base_url: str, iam_url: str, store_kb: str,
+                  http=None, sleep=None) -> dict:
+    """Write the ENT shards of a stored entry to the store. Never raises.
+
+    Returns mirror_written (bool) and, on success, mirror_shards; on failure mirror_error_code
+    (INDEX_ERROR, ENTRY_TOO_LARGE, UNEXPECTED, or a KbError code) and mirror_note. A failure here
+    never undoes the stored entry; a partial shard set is ignored when the text is read back.
+    """
+    def failed(code: str, detail: str = "") -> dict:
+        return {"mirror_written": False, "mirror_error_code": code,
+                "mirror_note": ("The entry is stored, but its text could not be saved for the "
+                                f"entry list ({code}{': ' + detail if detail else ''}), so "
+                                "cqa_list_kb_entries may show this version without text.")}
+
+    kw = {}
+    if http is not None:
+        kw["http"] = http
+    if sleep is not None:
+        kw["sleep"] = sleep
+    try:
+        shards = storecodec.encode_ent(entry)
+    except ValueError as exc:  # too many shards, or a field the codec refuses
+        return failed("ENTRY_TOO_LARGE", str(exc))
+    except Exception:  # the mirror must never turn a stored entry into an error
+        return failed("UNEXPECTED")
+    try:
+        store = storeclient.Store.open(api_key, base_url, iam_url, kb_name=store_kb,
+                                       wait_seconds=RES_WAIT_SECONDS, **kw)
+        existing = store.names()
+        for name in shards:
+            store.add(name, "ENT", existing)
+        if store.await_index() == "error":
+            return failed("INDEX_ERROR")
+    except kbclient.KbError as exc:
+        return failed(exc.code)
+    except Exception:  # the mirror must never turn a stored entry into an error
+        return failed("UNEXPECTED")
+    return {"mirror_written": True, "mirror_shards": len(shards)}
+
+
 def write_entry(fields: dict, api_key: str, base_url: str, iam_url: str = "",
                 http=None, sleep=None, wait_seconds: int = 30,
                 gap_id: str = "", store_kb: str = storeclient.STORE_KB_NAME) -> dict:
     """Validate, check the version chain, write a NEW file in the live KB. Returns a result dict.
 
-    With a gap_id (U-nnn or L-XXXXXX) the gap is closed in cqa_store after the entry is stored; see
-    _resolve_gap. Without one the result is exactly what it was before.
+    After the entry CSV is stored (and its index wait) the entry text is mirrored to cqa_store as
+    ENT records so that list_entries can show it from any process; see _mirror_entry. The result
+    carries mirror_written and mirror_shards or mirror_note, and the mirror never changes
+    `stored`. With a gap_id (U-nnn or L-XXXXXX) the gap is closed in cqa_store after that; see
+    _resolve_gap. The gap fields come last in the result.
     """
     kw = {} if http is None else {"http": http}
     result = entry_mod.validate(fields)
@@ -222,7 +354,9 @@ def write_entry(fields: dict, api_key: str, base_url: str, iam_url: str = "",
            "note": ("The document is stored." if index == "ready" else
                     f"The document is stored; the search index is still '{index}' and may take "
                     "a short while before citizens see the new answer.")}
-    if (gap_id or "").strip():  # the gap fields come last: the flow reads the part before gap_id
+    out.update(_mirror_entry(n, api_key, base_url, iam_url, store_kb, http, sleep))
+    # the mirror and gap fields come last: the flow reads the part before mirror_written
+    if (gap_id or "").strip():
         out.update(_resolve_gap(gap_id, n, api_key, base_url, iam_url, store_kb, http, sleep))
     return out
 
@@ -259,14 +393,16 @@ def cqa_write_kb_entry(
         answer (str): The legally valid answer, in Finnish.
         source (str): Legal or official source reference.
         replaces (str): For version 2 or higher, the previous version, for example 'QA-001 v1'.
-        paraphrases (str): Other ways to ask the same question, separated by semicolons.
+        paraphrases (str): Other ways to ask the same question, separated by semicolons. At most 3.
         gap_id (str): Optional id of the unanswered-question gap this entry answers, U-nnn or
             L-XXXXXX. After the entry is stored the gap is closed. Empty means no gap.
 
     Returns:
         str: JSON with status 'stored', 'rejected' or 'error', stored (bool), the file name and
-             reference when stored, and the index status. When gap_id was given and the entry is
-             stored: gap_id, gap_resolved (bool) and gap_note.
+             reference when stored, and the index status. When stored: mirror_written (bool) and
+             mirror_shards, or mirror_note when the entry text could not be saved for the entry
+             list (the entry is still stored). When gap_id was given and the entry is stored:
+             gap_id, gap_resolved (bool) and gap_note.
     """
     fields = {
         "entry_id": entry_id, "version": version,
@@ -297,14 +433,16 @@ def cqa_list_kb_entries() -> str:
     effective_date, latest_version, next_version, and all_versions.
 
     Returns:
-        str: JSON with entries (each with entry_id, question, answer, versions, status, etc.)
-             and next_free_entry_id (for example 'QA-023'); or a structured error.
+        str: JSON with entries (each with entry_id, question, answer, versions, status, etc.,
+             and text_available: false when the text of a version is not known) and
+             next_free_entry_id (for example 'QA-023'); or a structured error.
     """
     creds = _kb_credentials()
     if not creds:
         return _error("CONNECTION_MISSING", f"Connection '{KB_APP_ID}' is missing or has no api_key and url.",
                       "The demo owner must configure the connection (see the scenario README).")
-    return _cap(json.dumps(list_entries(*creds), indent=2, ensure_ascii=False))
+    return _cap(json.dumps(list_entries(*creds, store_kb=_store_kb_name()), indent=2,
+                           ensure_ascii=False))
 
 
 # ---------------------------------------------------------------------------
@@ -322,28 +460,12 @@ def cqa_get_kb_entry(entry_id: str) -> str:
         entry_id (str): Entry ID such as 'QA-001'.
 
     Returns:
-        str: JSON with the entry's question, answer, status, and version history; or a structured error.
+        str: JSON with the entry's question, answer, status, and version history (text_available
+             is false for a version whose text is not known); or a structured error.
     """
     creds = _kb_credentials()
     if not creds:
         return _error("CONNECTION_MISSING", f"Connection '{KB_APP_ID}' is missing or has no api_key and url.",
                       "The demo owner must configure the connection (see the scenario README).")
-    eid = (entry_id or "").strip().upper()
-    all_v = entries_data.get_all_versions(eid)
-    if not all_v:
-        return _error("ENTRY_NOT_FOUND", f"Entry '{entry_id}' was not found in the knowledge base.",
-                      "Check the entry id (e.g. QA-001) using cqa_list_kb_entries.")
-    latest = all_v[-1]
-    return _cap(json.dumps({
-        "status": "found",
-        "entry_id": eid,
-        "latest_version": latest["version"],
-        "status_value": latest.get("status", "voimassa"),
-        "effective_date": latest.get("effective_date", ""),
-        "question": latest.get("question", ""),
-        "paraphrases": latest.get("paraphrases", []),
-        "answer": latest.get("answer", ""),
-        "source": latest.get("source", ""),
-        "replaces": latest.get("replaces", ""),
-        "all_versions": all_v,
-    }, indent=2, ensure_ascii=False))
+    return _cap(json.dumps(get_entry_details(entry_id, *creds, store_kb=_store_kb_name()),
+                           indent=2, ensure_ascii=False))

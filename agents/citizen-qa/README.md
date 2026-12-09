@@ -37,13 +37,16 @@ entries are close; structuring an official's informal request and spotting a dup
 
 ## Knowledge Base Design
 
-- One `.txt` document per entry **version**: `QA-<nnn>_v<k>.txt`, in [`knowledge/citizen-qa/entries/`](../../knowledge/citizen-qa/entries/).
+- One `.csv` document per entry **version**: `QA-<nnn>_v<k>.csv`, in [`knowledge/citizen-qa/entries/`](../../knowledge/citizen-qa/entries/).
   There are no topics: entry ids are sequential numbers and the next free id comes from `cqa_list_kb_entries`.
-- Fields: `Tunnus`, `Versio`, `Korvaa`, `Tila` (`voimassa` in force, `kumottu` revoked), `Voimassa alkaen`,
-  `Vastuuhenkilö`, `Kysymys`, `Vastaavat kysymykset`, `Vastaus`, `Lähde`, `Huomautus`.
+- Format: the platform's recommended CSV layout for Q&A data, one question and answer pair per row. The columns are
+  `Question`, `Answer`, `Entry`, `Version`, `Replaces` (`-` when nothing is replaced), `Status` (`voimassa` in force,
+  `kumottu` revoked), `Effective`, `Source`, `Owner`. The main question and each similar phrasing (at most 3) are
+  separate rows with the same answer and metadata. Question, similar questions, answer and source together may be at
+  most 2500 characters.
 - **Versioned, never replaced or deleted.** On the instance tested, `PUT` with an existing file name returned
   HTTP 500, `PATCH` replaced the whole document set and `DELETE` rejected every request shape tried. So a change
-  is a new version file and retirement is a new version with `Tila: kumottu`. Old versions stay as an audit trail.
+  is a new version file and retirement is a new version with `Status: kumottu`. Old versions stay as an audit trail.
 - The citizen agent serves only the newest version of an entry. That rule is in its instructions, not in code
   (the search cannot filter on fields). It is the main risk and is checked live.
 - Seed: 20 files, 18 entries (`QA-001` to `QA-018`); the next free id is `QA-019`.
@@ -56,17 +59,17 @@ entries are close; structuring an official's informal request and spotting a dup
 
 | Tool | Purpose |
 |---|---|
-| `cqa_log_unanswered_question` | Logs a question the knowledge base could not answer, as a file name in `cqa_store` (no free text, no digits). `category` is `city` (default) or `not_city` (the question is not about city services at all) |
+| `cqa_log_unanswered_question` | Logs a question the knowledge base could not answer, as a file name in `cqa_store`. The citizen's own words (`original_question`, at most 500 characters) are stored encoded in the file name, because file bodies cannot be read back. `category` is `city` (default) or `not_city` (the question is not about city services at all) |
 
 ### Attached to `cqa_maintainer`
 
 | Tool | Purpose |
 |---|---|
-| `cqa_list_unanswered_questions` | Fixed example questions plus the questions citizens really asked (open ones only). `category` is `city` (default, the valid list), `not_city` or `all` (both, as separate sections). Dismissed and resolved questions are never shown |
+| `cqa_list_unanswered_questions` | Fixed example questions plus the questions citizens really asked (open ones only), each with the full question and, when several wordings were asked, `asked_as`. `category` is `city` (default, the valid list), `not_city` or `all` (both, as separate sections). Dismissed and resolved questions are never shown |
 | `cqa_manage_unanswered_question` | `dismiss` hides a question from all lists (block, cancel, invalid, remove and delete are all this one action); `promote` moves a `not_city` question to the valid list. Called after the official confirms in chat, one gap per call. Writes only a bookkeeping record in `cqa_store`, never a FAQ entry |
 | `cqa_validate_entry` | Deterministic check of a draft; shows the exact text that would be stored; writes nothing |
-| `cqa_list_kb_entries` | All entries in the KB with their question, answer, versions, status, effective date, and the next free id `next_free_entry_id` |
-| `cqa_get_kb_entry` | Question, answer, status, effective date, and version history of a specific entry by id (e.g. `QA-001`) |
+| `cqa_list_kb_entries` | All entries in the KB with their question, answer, versions, status, effective date, and the next free id `next_free_entry_id`. Text comes from the built-in seed or from the copy of each published version kept in `cqa_store`; a version with no text has `text_available: false` |
+| `cqa_get_kb_entry` | Question, answer, status, effective date, and version history of a specific entry by id (e.g. `QA-001`), with the same `text_available` rule |
 
 **Deliberate exception to "write tools are flow-only":** `cqa_manage_unanswered_question` is attached to the
 maintainer and writes without an approval flow. It is limited to `cqa_store` bookkeeping records (`DIS_...` and

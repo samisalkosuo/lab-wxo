@@ -176,7 +176,7 @@ window.DEMO_SCRIPTS = {
       "t": "expected",
       "status": "Verified live in browser",
       "tone": "info",
-      "text": "- The agent calls `cqa_list_unanswered_questions` with `category` = `all` and shows two separate tables, most asked first, each with the gap id, the question, the language and how many times it was asked: \"Valid unanswered questions\" (the fixed examples `U-001` to `U-005`, for example the fishing permit `U-002` asked 4 times, plus live `L-xxxxxx` rows) and \"Not city related\" (`U-006`, `U-007` plus any live row from scene 8).\n- It offers to turn a question from the valid list into a new entry and asks for the official's source. It says that a not-city question must be promoted first. It makes up no answer."
+      "text": "- The agent calls `cqa_list_unanswered_questions` with `category` = `all` and shows two separate tables, most asked first, each with the gap id, the question, the language and how many times it was asked: \"Valid unanswered questions\" (the fixed examples `U-001` to `U-005`, for example the fishing permit `U-002` asked 4 times, plus live `L-xxxxxx` rows) and \"Not city related\" (`U-006`, `U-007` plus any live row from scene 8). A live row shows the full question as the citizen wrote it, not a shortened form, and the other wordings that were asked when there are several.\n- It offers to turn a question from the valid list into a new entry and asks for the official's source. It says that a not-city question must be promoted first. It makes up no answer."
      }
     ]
    },
@@ -304,7 +304,7 @@ window.DEMO_SCRIPTS = {
       "t": "expected",
       "status": "Verified live in browser",
       "tone": "info",
-      "text": "- assigned the next free id v1, validated the draft, rendered the `cqa_publish_entry` approval form with full metadata and Approve/Reject buttons.\n- Expected: the id is the next free `QA-nnn` (`QA-019` on a fresh seed, `QA-020` if scene 12 already published one), with no topic. The stored document ends with the line `Vastuuhenkilö: Koivurannan kaupunki`, and the approval form has no \"responsible official\" row.\n- Approve (earlier run): called `cqa_write_kb_entry` via the REST API, stored the `_v1.txt` document, confirmed it was stored, and noted the search index rebuild delay."
+      "text": "- assigned the next free id v1, validated the draft, rendered the `cqa_publish_entry` approval form with full metadata and Approve/Reject buttons.\n- Expected: the id is the next free `QA-nnn` (`QA-019` on a fresh seed, `QA-020` if scene 12 already published one), with no topic. Every row of the stored CSV has `Owner` = `Koivurannan kaupunki`, and the approval form has no \"responsible official\" row.\n- Approve (earlier run, on the `.txt` format): called `cqa_write_kb_entry` via the REST API, stored the `_v1` document, confirmed it was stored, and noted the search index rebuild delay."
      }
     ]
    },
@@ -326,7 +326,7 @@ window.DEMO_SCRIPTS = {
       "t": "expected",
       "status": "Verified live in browser",
       "tone": "info",
-      "text": "- after the index rebuild, the citizen agent retrieved the newly published entry, quoted the Finnish 48-hour limit and provided an informal English translation. The source line names Koivurannan kaupunki as the responsible official."
+      "text": "- after the index rebuild, the citizen agent retrieved the newly published entry, quoted the Finnish 48-hour limit and provided an informal English translation. The source line shows Koivurannan kaupunki as the responsible party."
      }
     ]
    },
@@ -348,7 +348,7 @@ window.DEMO_SCRIPTS = {
       "t": "expected",
       "status": "Verified live in browser",
       "tone": "info",
-      "text": "- proposed version 2 replacing v1, validated, presented the approval form. Reject recorded the rejection with nothing written; Approve stored the `_v2.txt` document in the live KB while preserving v1 as an audit trail. Version 2 replaces `QA-001` v1 and the stored file is `QA-001_v2.txt`."
+      "text": "- proposed version 2 replacing v1, validated, presented the approval form. Reject recorded the rejection with nothing written; Approve stored the `_v2` document in the live KB while preserving v1 as an audit trail. Version 2 replaces `QA-001` v1 and the stored file is now `QA-001_v2.csv` (it was `QA-001_v2.txt` in the earlier run)."
      }
     ]
    },

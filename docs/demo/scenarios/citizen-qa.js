@@ -159,7 +159,7 @@ window.SCENARIOS.push(
                     <div class="card-icon icon-purple">📚</div>
                     <div class="card-title">Versioned knowledge base</div>
                   </div>
-                  <div class="card-body">Finnish text documents, one per entry version (QA-001_v1.txt, QA-001_v2.txt, ...). There are no topics in the ids. A change or a retirement is a new document, and old versions stay as an audit trail. The embeddings model is multilingual.</div>
+                  <div class="card-body">Finnish CSV documents, one per entry version (QA-001_v1.csv, QA-001_v2.csv, ...), with one question and answer pair per row: the main question and each similar phrasing are their own rows. There are no topics in the ids. A change or a retirement is a new document, and old versions stay as an audit trail. The embeddings model is multilingual.</div>
                 </div>
 
                 <div class="card">
@@ -212,13 +212,13 @@ window.SCENARIOS.push(
                   <tbody>
                     <tr>
                       <td><span class="tool-chip">cqa_city_faq</span></td>
-                      <td>20 Finnish .txt documents covering 18 fictional entries (QA-001 to QA-018, two with a second version), imported as a built-in knowledge base</td>
+                      <td>20 Finnish .csv documents covering 18 fictional entries (QA-001 to QA-018, two with a second version), imported as a built-in knowledge base</td>
                       <td><span class="service-tag">City's official Q&amp;A or decision register</span></td>
                       <td>Knowledge base import, retrieval by the agent</td>
                     </tr>
                     <tr>
                       <td><span class="tool-chip">cqa_validate_entry</span> <span class="tool-chip">cqa_list_kb_entries</span></td>
-                      <td>Format and rule checks in code; file names read from the knowledge base status</td>
+                      <td>Format and rule checks in code; file names read from the knowledge base status; entry text from the built-in seed or from the copy of each published version kept in cqa_store</td>
                       <td><span class="service-tag">Content governance rules, knowledge base API</span></td>
                       <td>Python tools (the second one calls the WXO REST API through a connection)</td>
                     </tr>
@@ -230,7 +230,7 @@ window.SCENARIOS.push(
                     </tr>
                     <tr>
                       <td><span class="tool-chip">cqa_list_unanswered_questions</span> <span class="tool-chip">cqa_log_unanswered_question</span> <span class="tool-chip">cqa_manage_unanswered_question</span> <span class="tool-chip">cqa_store</span></td>
-                      <td>Seven fixed example questions (five city, two not-city) plus the questions citizens really asked, saved as file names in the cqa_store knowledge base. Dismiss and promote are further records in the same store; nothing is deleted</td>
+                      <td>Seven fixed example questions (five city, two not-city) plus the questions citizens really asked, saved as file names in the cqa_store knowledge base with the citizen's own question (up to 500 characters) encoded in the name, because a file body cannot be read back. Dismiss and promote are further records in the same store; nothing is deleted</td>
                       <td><span class="service-tag">Chat analytics, search logs</span></td>
                       <td>Python tools over the WXO knowledge-base REST API with a key_value connection</td>
                     </tr>
@@ -496,7 +496,7 @@ window.SCENARIOS.push(
                   <div class="prompt-box" id="prompt-9">What are citizens asking that we cannot answer yet?</div>
                   <div class="prompt-tip">
                     <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>
-                    <span>Switch to cqa_maintainer. Expect a valid list and a separate not-city list. Changed after the last live run; not re-verified.</span>
+                    <span>Switch to cqa_maintainer. Expect a valid list and a separate not-city list.</span>
                     <button class="script-btn" onclick="showFullScript(9)" title="Open the full demo script for this scene">Show full script</button>
                   </div>
                 </div>

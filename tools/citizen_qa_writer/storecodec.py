@@ -1,37 +1,52 @@
 """File-name codec for the cqa_store knowledge base (standard library only, no network).
 
 The KB API only adds new files and nothing reads a document back, so every record is ONE new
-file and everything a tool needs is in the FILE NAME. Five record types, fields separated by
-'_' (no field contains '_'; words inside a field are joined with '-'):
+file (an ENT record may be several shards) and everything a tool needs is in the FILE NAME.
+Six record types, fields separated by '_':
 
-  GAP_<CITY|NOTCITY>_<lang>_<yyyymmddhhmmss>_<key>_<word-word-...>.txt
-                                       an unanswered-question event
+  GAP_<CITY|NOTCITY>_<lang>_<yyyymmddhhmmss>_<key>_<payload>.txt
+                                       an unanswered-question event; the payload is the raw
+                                       question the citizen wrote (see below)
   RES_<gap id>_<entry id>_v<n>.txt     a resolved event (U-002, L-A1B2C3)
   HC_<nnnnnn>_<lang>_NONE_<yyyymmdd>.txt   a handoff case (HC-nnnnnn)
   DIS_<gap id>_<yyyymmddhhmmss>.txt    a dismissed gap: hidden from every list
   PRO_<gap id>_<yyyymmddhhmmss>.txt    a not_city gap promoted to city
+  ENT_<QA-nnn>_v<n>_<part>of<total>_<payload>.txt
+                                       a mirror of one published entry version (shards)
 
-There are no topics. The slot of a GAP name that once held the topic now holds the category.
-Older names with a topic code (GAP_PARK_..., HC_..._PARK_...) still decode: any code other than
-NOTCITY is read as the category `city`, and the topic slot of an HC name is ignored.
+Payloads are the LAST field of a name, so a '_' inside base64url cannot break parsing. All names
+are ASCII: the payload is base64url without padding, so the text of a question or an entry
+(Finnish, Swedish, Russian, emoji, quotes, digits, '@') comes back exactly.
 
-Files that match none of the patterns (for example the placeholder README, or an old OFF_ file
-from the removed officials record type) are ignored.
+GAP payload: one marker character, then base64url. Marker '0' = the UTF-8 text, marker '1' = the
+zlib-compressed UTF-8 text; the shorter of the two is written. The marker is a digit on purpose:
+the old slug names (GAP_CITY_..._word-word.txt) never contain a digit, so they do not decode and
+are ignored like any other garbage name.
 
-ASCII folding: `ASCII_FOLD_DEFAULT` decides whether non-ASCII letters are folded (a-diaeresis to
-a, Cyrillic transliterated) before they go into a file name. The live check (2026-12-03,
-plans/citizen-qa-shared-store-plan.md, Sub-task 1) showed that the instance accepts and lists
-a-diaeresis, o-diaeresis, a-ring and Cyrillic names exactly as sent, so the default is False
-(readable, original spelling). Set it to True, or pass `ascii_fold=True`, to fold anyway. Every
-function that writes a name takes `ascii_fold=None` (use the default) so a caller can override.
+ENT payload: base64url of zlib-compressed JSON of the normalized entry fields (`ENT_FIELDS`),
+cut into shards of at most `ENT_SHARD_CHARS` characters; at most `ENT_MAX_SHARDS` shards. A set of
+shards is used only when every part 1..total is present and the JSON checks out; an incomplete
+or damaged set is ignored.
+
+Limits (plans/citizen-qa-csv-and-raw-gaps-plan.md, Sub-task 0, result A): the index chunk size,
+not the API, limits a file name. `cqa_store.yaml` sets chunk_size 2000, and every name is capped
+at `MAX_NAME_BYTES` (1000). A longer name is not rejected by the KB: it is listed, then dropped,
+and the index goes to `error`. So every encoder REFUSES (ValueError) to build a longer name.
+`fit_question` shortens a question until its name fits and reports that it did.
+
+Files that match none of the patterns (for example the placeholder README, an old OFF_ file or
+an old GAP_ slug name) are ignored.
 
 Baseline data (data/unanswered.py) is never modified; live rows are added next to it and never
 change a baseline count.
 """
 
+import base64
 import hashlib
+import json
 import re
 import unicodedata
+import zlib
 from datetime import UTC, datetime
 
 try:
@@ -39,24 +54,27 @@ try:
 except ImportError:
     from data import unanswered
 
-ASCII_FOLD_DEFAULT = False  # live check: non-ASCII names are accepted and listed as sent
-MAX_NAME_BYTES = 140       # UTF-8 bytes incl. '.txt'; the live check accepted 255 (ASCII) and 122
-MAX_SLUG_CHARS = 48        # joined words of a gap restatement
-MAX_TOKENS = 8             # words kept from a restatement
-MAX_TOKEN_CHARS = 20
-MIN_TOKEN_CHARS = 2
+MAX_NAME_BYTES = 1000      # file name incl. '.txt' (all names are ASCII, so bytes = characters)
+MAX_QUESTION_CHARS = 500   # raw question of a gap
+MIN_WORD_CHARS = 2         # shorter words are not used for repeat matching
 MATCH_THRESHOLD = 0.5      # Jaccard overlap of words that joins a repeat to an open live gap
+MAX_ASKED_AS = 5           # distinct raw wordings listed with a live gap
 MAX_EVENTS_PER_KEY = 25    # gap events per live gap
-MAX_EVENTS_TOTAL = 300     # all recognised records in the store
+MAX_EVENTS_TOTAL = 300     # all recognised files in the store (every ENT shard counts as one)
+ENT_SHARD_CHARS = 800      # payload characters per ENT shard (name stays near 830)
+ENT_MAX_SHARDS = 12        # about 7000 bytes of compressed JSON; more is refused
+ENT_MAX_PLAIN_BYTES = 100_000  # decoder limit for the inflated ENT JSON
+ENT_FIELDS = ("entry_id", "version", "replaces", "status", "effective_date", "question",
+              "paraphrases", "answer", "source")
 
 _LETTERS = re.compile(r"[^\W\d_]+")
-_WORD = r"[^\W\d_]+(?:-[^\W\d_]+)*"
+_B64 = r"[A-Za-z0-9_-]+"
 _KEY = re.compile(r"[0-9a-f]{6}")
 _GAP_ID = re.compile(r"(?:L-[0-9A-F]{6}|U-\d{3})")
 _ENTRY_ID = re.compile(r"QA-\d{3}")
 _GAP_NAME = re.compile(
-    rf"GAP_(?P<code>[A-Z]+)_(?P<lang>[a-z]{{2,3}})_(?P<stamp>\d{{14}})_(?P<key>[0-9a-f]{{6}})"
-    rf"_(?P<slug>{_WORD})\.txt")
+    rf"GAP_(?P<code>CITY|NOTCITY)_(?P<lang>[a-z]{{2,3}})_(?P<stamp>\d{{14}})_(?P<key>[0-9a-f]{{6}})"
+    rf"_(?P<payload>[01]{_B64})\.txt")
 # Entry ids in RES records already in the store may still carry an old topic (QA-PARK-006).
 _RES_NAME = re.compile(
     r"RES_(?P<gap>(?:L-[0-9A-F]{6}|U-\d{3}))_(?P<entry>QA-(?:[A-Z]+-)?\d{3})_v(?P<version>\d+)\.txt")
@@ -64,6 +82,9 @@ _HC_NAME = re.compile(
     r"HC_(?P<num>\d{6})_(?P<lang>[a-z]{2,3})_(?P<code>[A-Z]+)_(?P<date>\d{8})\.txt")
 _ACTION_NAME = re.compile(
     r"(?P<kind>DIS|PRO)_(?P<gap>(?:L-[0-9A-F]{6}|U-\d{3}))_(?P<stamp>\d{14})\.txt")
+_ENT_NAME = re.compile(
+    rf"ENT_(?P<entry>QA-\d{{3}})_v(?P<version>\d+)_(?P<stamp>\d{{14}})_(?P<part>\d+)of(?P<total>\d+)"
+    rf"_(?P<payload>{_B64})\.txt")
 
 CATEGORY_CITY = "city"
 CATEGORY_NOT_CITY = "not_city"
@@ -97,13 +118,12 @@ def _date(digits: str) -> str | None:
 
 
 # ---------------------------------------------------------------------------
-# Folding and sanitizing
+# Folding and payload helpers
 # ---------------------------------------------------------------------------
-def fold_text(text: str, ascii_fold: bool | None = None) -> str:
+def fold_text(text: str, ascii_fold: bool = False) -> str:
     """NFC-normalise; with folding also reduce to ASCII (case is kept, unknown symbols dropped)."""
-    fold = ASCII_FOLD_DEFAULT if ascii_fold is None else ascii_fold
     text = unicodedata.normalize("NFC", text or "")
-    if not fold:
+    if not ascii_fold:
         return text
     out = []
     for ch in text:
@@ -122,26 +142,56 @@ def fold_text(text: str, ascii_fold: bool | None = None) -> str:
     return "".join(out)
 
 
-def sanitize_tokens(text: str, ascii_fold: bool | None = None) -> list[str]:
-    """Words of a restatement that are safe to store.
+def _b64(data: bytes) -> str:
+    """base64url without padding."""
+    return base64.urlsafe_b64encode(data).decode("ascii").rstrip("=")
 
-    A whitespace-separated chunk with a digit or an '@' is dropped as a whole (phone numbers,
-    e-mail addresses, ids). The rest is folded, lower-cased and cut to letter runs; words shorter
-    than 2 characters are dropped, long ones cut to 20, duplicates removed, and the list is cut
-    at 8 words and 48 characters joined.
+
+def _unb64(text: str) -> bytes:
+    """Inverse of `_b64`. Raises ValueError on a string that is not valid base64url."""
+    return base64.urlsafe_b64decode(text + "=" * (-len(text) % 4))
+
+
+def _inflate(data: bytes, limit: int) -> bytes:
+    """zlib-decompress `data` to at most `limit` bytes. Raises ValueError otherwise."""
+    inflater = zlib.decompressobj()
+    try:
+        out = inflater.decompress(data, limit + 1)
+    except zlib.error as exc:
+        raise ValueError("not zlib data") from exc
+    if len(out) > limit or inflater.unconsumed_tail or not inflater.eof:
+        raise ValueError("zlib data too long or incomplete")
+    return out
+
+
+def _pack_text(text: str) -> str:
+    """GAP payload: marker '0' + base64url(text) or marker '1' + base64url(zlib(text)), shorter."""
+    raw = text.encode("utf-8")
+    plain = "0" + _b64(raw)
+    packed = "1" + _b64(zlib.compress(raw, 9))
+    return packed if len(packed) < len(plain) else plain
+
+
+def _unpack_text(payload: str) -> str | None:
+    """Inverse of `_pack_text`; None when the payload is damaged, empty or over the 500 cap."""
+    try:
+        data = _unb64(payload[1:])
+        if payload[0] == "1":
+            data = _inflate(data, MAX_QUESTION_CHARS * 4)
+        text = data.decode("utf-8")
+    except ValueError:
+        return None
+    if not text.strip() or len(text) > MAX_QUESTION_CHARS:
+        return None
+    return text
+
+
+def match_words(text: str) -> list[str]:
+    """Words used to match a repeat: letter runs, lower-cased, 2+ characters, no duplicates.
+
+    For matching only. Digits and '@' stay in the stored text; they just do not count here.
     """
-    tokens: list[str] = []
-    for chunk in (text or "").split():
-        if "@" in chunk or any(c.isdigit() for c in chunk):
-            continue
-        for word in _LETTERS.findall(fold_text(chunk, ascii_fold).lower()):
-            word = word[:MAX_TOKEN_CHARS]
-            if len(word) < MIN_TOKEN_CHARS or word in tokens:
-                continue
-            if len(tokens) >= MAX_TOKENS or len("-".join([*tokens, word])) > MAX_SLUG_CHARS:
-                return tokens
-            tokens.append(word)
-    return tokens
+    return sorted({w for w in _LETTERS.findall((text or "").lower()) if len(w) >= MIN_WORD_CHARS})
 
 
 def normalize_language(language: str) -> str:
@@ -171,26 +221,59 @@ def category_filter(category: str | None) -> str | None:
 # Encoding
 # ---------------------------------------------------------------------------
 def _check_length(name: str) -> str:
+    """Refuse a name over the cap: the KB would drop it silently and break its index."""
     if len(name.encode("utf-8")) > MAX_NAME_BYTES:
         raise ValueError(f"file name longer than {MAX_NAME_BYTES} bytes")
     return name
 
 
-def encode_gap(category: str, language: str, tokens: list[str], key: str, when: datetime) -> str:
-    """GAP file name. Words are dropped from the end until the name fits the byte limit."""
+def _gap_head(code: str, language: str, key: str, stamp: str) -> str:
+    return f"GAP_{code}_{normalize_language(language)}_{stamp}_{key}_"
+
+
+def fit_question(text: str, category: str, language: str) -> tuple[str, bool]:
+    """The raw question as it will be stored, and whether it had to be shortened.
+
+    The text is stripped, cut to `MAX_QUESTION_CHARS` and then cut further until the GAP file
+    name fits `MAX_NAME_BYTES`. Returns (text, truncated). Raises ValueError for an empty text or
+    an unknown category.
+    """
+    text = (text or "").strip()
+    if not text:
+        raise ValueError("no question text to store")
+    code = _CATEGORY_CODE[normalize_category(category)]
+    room = MAX_NAME_BYTES - len(_gap_head(code, language, "000000", "0" * 14)) - len(".txt")
+    truncated = len(text) > MAX_QUESTION_CHARS
+    text = text[:MAX_QUESTION_CHARS].rstrip()
+    if len(_pack_text(text)) > room:
+        truncated = True
+        low, high = 1, len(text)
+        while low < high:  # largest prefix that fits (compression is only roughly monotonic)
+            mid = (low + high + 1) // 2
+            if len(_pack_text(text[:mid].rstrip())) <= room:
+                low = mid
+            else:
+                high = mid - 1
+        text = text[:low].rstrip()
+        while len(text) > 1 and len(_pack_text(text)) > room:
+            text = text[:-1].rstrip()
+    return text, truncated
+
+
+def encode_gap(category: str, language: str, text: str, key: str, when: datetime) -> str:
+    """GAP file name carrying `text` exactly. Raises ValueError, never shortens by itself.
+
+    Refuses an empty text, a text over `MAX_QUESTION_CHARS` and a name over `MAX_NAME_BYTES`
+    (use `fit_question` first to shorten a long question).
+    """
     code = _CATEGORY_CODE[normalize_category(category)]
     if not _KEY.fullmatch(key or ""):
         raise ValueError("key must be 6 lower-case hex characters")
-    words = list(tokens)
-    if not words:
-        raise ValueError("no words to store")
-    head = f"GAP_{code}_{normalize_language(language)}_{_stamp(when)}_{key}_"
-    def size() -> int:
-        return len((head + "-".join(words) + ".txt").encode("utf-8"))
-
-    while len(words) > 1 and size() > MAX_NAME_BYTES:
-        words.pop()
-    return _check_length(head + "-".join(words) + ".txt")
+    if not (text or "").strip():
+        raise ValueError("no question text to store")
+    if len(text) > MAX_QUESTION_CHARS:
+        raise ValueError(f"question longer than {MAX_QUESTION_CHARS} characters")
+    return _check_length(_gap_head(code, language, key, _stamp(when)) + _pack_text(text) + ".txt")
 
 
 def encode_res(gap_id: str, entry_id: str, version: int) -> str:
@@ -228,6 +311,42 @@ def encode_pro(gap_id: str, when: datetime) -> str:
     return _encode_action("PRO", gap_id, when)
 
 
+def encode_ent(entry: dict, when: datetime | None = None) -> list[str]:
+    """ENT shard file names for one published entry version, in part order.
+
+    `entry` is the normalized dict of `entry.validate` (the `ENT_FIELDS` are used, others are
+    ignored). All shards of one write carry the same time stamp (`when`, default now), so that
+    `merge_entries` can tell a newer record of the same entry version from a stale one. Raises
+    ValueError for a missing or malformed field, and for an entry that needs more than
+    `ENT_MAX_SHARDS` shards. All shards must be written; a partial set is ignored.
+    """
+    missing = [f for f in ENT_FIELDS if f not in entry]
+    if missing:
+        raise ValueError(f"entry field missing: {', '.join(missing)}")
+    entry_id = entry["entry_id"]
+    if not _ENTRY_ID.fullmatch(entry_id or ""):
+        raise ValueError("entry id must look like QA-006")
+    version = int(entry["version"])
+    if version < 1:
+        raise ValueError("version must be 1 or higher")
+    paraphrases = entry["paraphrases"]
+    if not isinstance(paraphrases, list) or not all(isinstance(p, str) for p in paraphrases):
+        raise ValueError("paraphrases must be a list of text")
+    text_fields = [f for f in ENT_FIELDS if f not in ("version", "paraphrases")]
+    if not all(isinstance(entry[f], str) for f in text_fields):
+        raise ValueError("entry fields other than version and paraphrases must be text")
+    data = {f: entry[f] for f in ENT_FIELDS}
+    data["version"] = version
+    blob = json.dumps(data, ensure_ascii=False, separators=(",", ":"), sort_keys=True)
+    payload = _b64(zlib.compress(blob.encode("utf-8"), 9))
+    chunks = [payload[i:i + ENT_SHARD_CHARS] for i in range(0, len(payload), ENT_SHARD_CHARS)]
+    if len(chunks) > ENT_MAX_SHARDS:
+        raise ValueError(f"entry needs {len(chunks)} shards; the maximum is {ENT_MAX_SHARDS}")
+    stamp = _stamp(when or now_utc())
+    return [_check_length(f"ENT_{entry_id}_v{version}_{stamp}_{i}of{len(chunks)}_{chunk}.txt")
+            for i, chunk in enumerate(chunks, start=1)]
+
+
 def body_text(record_type: str) -> str:
     """Document text of a record: fixed, so no question text or personal data reaches the index."""
     return f"cqa_store {record_type} record. The data of this record is in the file name.\n"
@@ -237,16 +356,20 @@ def body_text(record_type: str) -> str:
 # Decoding
 # ---------------------------------------------------------------------------
 def decode_name(name: str) -> dict | None:
-    """Decode one file name to a record dict with a 'type' key, or None if it is not a record."""
+    """Decode one file name to a record dict with a 'type' key, or None if it is not a record.
+
+    A GAP record carries the raw text as 'question'. An ENT record is one shard (entry_id,
+    version, part, total, payload); use `merge_entries` to turn shards into entries.
+    """
     if match := _GAP_NAME.fullmatch(name or ""):
         date = _date(match["stamp"])
-        if not date:
+        question = _unpack_text(match["payload"])
+        if not date or question is None:
             return None
-        # Any code other than NOTCITY (CITY, or an old topic such as PARK) is the category city.
         category = CATEGORY_NOT_CITY if match["code"] == "NOTCITY" else CATEGORY_CITY
         return {"type": "GAP", "category": category, "language": match["lang"],
                 "stamp": match["stamp"], "date": date, "key": match["key"],
-                "gap_id": "L-" + match["key"].upper(), "tokens": match["slug"].split("-")}
+                "gap_id": "L-" + match["key"].upper(), "question": question}
     if match := _RES_NAME.fullmatch(name or ""):
         return {"type": "RES", "gap_id": match["gap"], "entry_id": match["entry"],
                 "version": int(match["version"])}
@@ -262,18 +385,66 @@ def decode_name(name: str) -> dict | None:
             return None
         return {"type": match["kind"], "gap_id": match["gap"], "stamp": match["stamp"],
                 "date": date}
+    if match := _ENT_NAME.fullmatch(name or ""):
+        version, part, total = (int(match[k]) for k in ("version", "part", "total"))
+        if version < 1 or not 1 <= part <= total <= ENT_MAX_SHARDS or not _date(match["stamp"]):
+            return None
+        return {"type": "ENT", "entry_id": match["entry"], "version": version,
+                "stamp": match["stamp"], "part": part, "total": total,
+                "payload": match["payload"]}
     return None
 
 
 def decode_all(names) -> dict:
     """Decode every recognised name. Order is by file name, so the result is deterministic."""
-    out: dict = {"gaps": [], "res": [], "hc": [], "dis": [], "pro": []}
-    section = {"GAP": "gaps", "RES": "res", "HC": "hc", "DIS": "dis", "PRO": "pro"}
+    out: dict = {"gaps": [], "res": [], "hc": [], "dis": [], "pro": [], "ent": []}
+    section = {"GAP": "gaps", "RES": "res", "HC": "hc", "DIS": "dis", "PRO": "pro", "ENT": "ent"}
     for name in sorted(set(names or [])):
         record = decode_name(name)
         if record:
             out[section[record["type"]]].append(record)
     return out
+
+
+def _decode_entry(payload: str) -> dict | None:
+    """The entry dict of a complete ENT payload, or None when it is damaged or malformed."""
+    try:
+        data = json.loads(_inflate(_unb64(payload), ENT_MAX_PLAIN_BYTES).decode("utf-8"))
+    except ValueError:
+        return None
+    if not isinstance(data, dict) or any(f not in data for f in ENT_FIELDS):
+        return None
+    paraphrases = data["paraphrases"]
+    texts = [data[f] for f in ENT_FIELDS if f not in ("version", "paraphrases")]
+    if (not all(isinstance(t, str) for t in texts) or not isinstance(paraphrases, list)
+            or not all(isinstance(p, str) for p in paraphrases)
+            or not isinstance(data["version"], int) or isinstance(data["version"], bool)):
+        return None
+    return {f: data[f] for f in ENT_FIELDS}
+
+
+def merge_entries(decoded: dict) -> list[dict]:
+    """Entry dicts (the `ENT_FIELDS`) of every complete ENT shard set, sorted by id and version.
+
+    A set is complete when parts 1..total are all present; its JSON must decode and agree with
+    the entry id and version of the file names. An incomplete or damaged set is ignored. When
+    several complete sets exist for one entry version (an id used again after the entry
+    knowledge base was reset, or a retry), the newest time stamp wins; for equal stamps the set
+    with the fewest shards, then the first in name order.
+    """
+    sets: dict = {}
+    for rec in sorted(decoded.get("ent", []), key=lambda r: (r["part"], r["payload"])):
+        sets.setdefault((rec["entry_id"], rec["version"], rec["stamp"], rec["total"]),
+                        {}).setdefault(rec["part"], rec["payload"])
+    entries: dict = {}
+    order = sorted(sets.items(), key=lambda kv: (kv[0][0], kv[0][1], -int(kv[0][2]), kv[0][3]))
+    for (entry_id, version, _stamp_value, total), parts in order:
+        if (entry_id, version) in entries or len(parts) != total:
+            continue
+        entry = _decode_entry("".join(parts[i] for i in range(1, total + 1)))
+        if entry and entry["entry_id"] == entry_id and entry["version"] == version:
+            entries[(entry_id, version)] = entry
+    return [entries[k] for k in sorted(entries)]
 
 
 # ---------------------------------------------------------------------------
@@ -299,16 +470,23 @@ def effective_category(base: str, gap_id: str, decoded: dict) -> str:
 
 
 def gap_groups(decoded: dict) -> dict:
-    """Live gaps by key: language and category of the first event, count, last date, words."""
+    """Live gaps by key.
+
+    Each group has the language and category of the first event, the full first raw question
+    (`question`), up to `MAX_ASKED_AS` distinct raw wordings in the order asked (`asked_as`, the
+    first one included), the count, the last date and the events.
+    """
     groups: dict = {}
-    for event in sorted(decoded["gaps"], key=lambda e: (e["stamp"], e["key"])):
+    for event in sorted(decoded["gaps"], key=lambda e: (e["stamp"], e["key"], e["question"])):
         group = groups.setdefault(event["key"], {
             "key": event["key"], "gap_id": event["gap_id"], "category": event["category"],
-            "language": event["language"], "tokens": event["tokens"], "events": []})
+            "language": event["language"], "question": event["question"], "events": []})
         group["events"].append(event)
     for group in groups.values():
         group["times_asked"] = len(group["events"])
         group["last_asked"] = max(e["date"] for e in group["events"])
+        wordings = list(dict.fromkeys(e["question"] for e in group["events"]))
+        group["asked_as"] = wordings[:MAX_ASKED_AS]
     return groups
 
 
@@ -317,16 +495,18 @@ def jaccard(a, b) -> float:
     return len(a & b) / len(a | b) if a | b else 0.0
 
 
-def match_key(tokens: list[str], category: str, language: str, decoded: dict) -> str | None:
-    """Key of the live gap this restatement repeats, or None (never matches a baseline gap).
+def match_key(text: str, category: str, language: str, decoded: dict) -> str | None:
+    """Key of the live gap this raw question repeats, or None (never matches a baseline gap).
 
-    Same category (a promoted gap counts as city) and language, and the best word overlap with
-    any event of the gap must reach MATCH_THRESHOLD. The highest overlap wins; a tie goes to the
-    lowest key. A resolved gap is closed, so a repeat starts a new gap. A dismissed gap stays
-    hidden, so a repeat joins it and does not come back.
+    Words come from the raw text (`match_words`). Same category (a promoted gap counts as city)
+    and language, and the best word overlap with any event of the gap must reach
+    MATCH_THRESHOLD. The highest overlap wins; a tie goes to the lowest key. A resolved gap is
+    closed, so a repeat starts a new gap. A dismissed gap stays hidden, so a repeat joins it and
+    does not come back.
     """
     category = normalize_category(category)
     lang = normalize_language(language)
+    words = match_words(text)
     resolved = resolved_ids(decoded)
     best_key, best_score = None, 0.0
     for key, group in sorted(gap_groups(decoded).items()):
@@ -334,21 +514,21 @@ def match_key(tokens: list[str], category: str, language: str, decoded: dict) ->
             continue
         if effective_category(group["category"], group["gap_id"], decoded) != category:
             continue
-        score = max(jaccard(tokens, e["tokens"]) for e in group["events"])
+        score = max(jaccard(words, match_words(e["question"])) for e in group["events"])
         if score >= MATCH_THRESHOLD and score > best_score:
             best_key, best_score = key, score
     return best_key
 
 
-def new_key(category: str, language: str, tokens: list[str], decoded: dict) -> str:
+def new_key(category: str, language: str, text: str, decoded: dict) -> str:
     """Deterministic 6-hex key for a new live gap; never reuses a key already in the store."""
     taken = {e["key"] for e in decoded["gaps"]}
-    words = " ".join(sorted(tokens))
+    words = " ".join(match_words(text)) or text
     base = f"{normalize_category(category)}|{normalize_language(language)}|{words}"
     salt = 0
     while True:
-        text = base if salt == 0 else f"{base}|{salt}"
-        key = hashlib.sha1(text.encode("utf-8")).hexdigest()[:6]
+        seed = base if salt == 0 else f"{base}|{salt}"
+        key = hashlib.sha1(seed.encode("utf-8")).hexdigest()[:6]
         if key not in taken:
             return key
         salt += 1
@@ -359,7 +539,8 @@ def events_for_key(decoded: dict, key: str) -> int:
 
 
 def total_events(decoded: dict) -> int:
-    return sum(len(decoded[k]) for k in ("gaps", "res", "hc", "dis", "pro"))
+    """Recognised files in the store: gap, RES, HC, DIS, PRO events and ENT shards."""
+    return sum(len(decoded[k]) for k in ("gaps", "res", "hc", "dis", "pro", "ent"))
 
 
 def _hidden_ids(decoded: dict) -> set[str]:
@@ -369,6 +550,7 @@ def _hidden_ids(decoded: dict) -> set[str]:
 def open_gap_rows(decoded: dict, category: str = "all") -> list[dict]:
     """Open live gaps (not resolved, not dismissed) in the same shape as the baseline rows.
 
+    A row has the baseline keys plus `asked_as`. `question` is the full first raw question.
     `category` is 'city', 'not_city' or 'all' (empty means city); the filter uses the effective
     category, so a promoted gap is a city row.
     """
@@ -381,7 +563,8 @@ def open_gap_rows(decoded: dict, category: str = "all") -> list[dict]:
             continue
         rows.append({"gap_id": group["gap_id"], "language": group["language"],
                      "category": effective, "times_asked": group["times_asked"],
-                     "last_asked": group["last_asked"], "question": " ".join(group["tokens"])})
+                     "last_asked": group["last_asked"], "question": group["question"],
+                     "asked_as": group["asked_as"]})
     return rows
 
 

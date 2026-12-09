@@ -11,7 +11,7 @@ For a human presenter. **Scenes 1 to 17 were driven live in the browser after th
 **The story the demo tells:**
 
 - The citizen agent answers any question. There is no topic menu and no topic taxonomy: entries are numbered `QA-001`, `QA-002`, ... and the agent finds the right one by meaning, in any language.
-- When there is no valid answer, the citizen always gets the same reply (no valid answer, a human agent is offered). Behind the scenes the question is logged, and the agent decides whether it is about city services (`city`) or not (`not_city`).
+- When there is no valid answer, the citizen always gets the same reply (no valid answer, a human agent is offered). Behind the scenes the question is logged with the citizen's own words (up to 500 characters), and the agent decides whether it is about city services (`city`) or not (`not_city`).
 - Officials see two separate lists: the valid unanswered questions they may turn into entries, and the not-city questions. The agent can misjudge, so an official can promote a not-city question to the valid list.
 - An official can also dismiss a question by its id, after confirming in chat. Dismiss hides the question from every list; it does not physically delete anything, because the store is append-only and the record stays as an audit trail.
 
@@ -60,7 +60,7 @@ Each scene has: **Prompt**, **Expected behaviour**, **Point out**, **Fallback**.
 
 - Tool names are the real ones. `cqa_citizen` has the knowledge base `cqa_city_faq`, the tool `cqa_log_unanswered_question` and the flow `cqa_request_handoff`. `cqa_maintainer` has the knowledge base, the tools `cqa_list_unanswered_questions`, `cqa_manage_unanswered_question`, `cqa_validate_entry`, `cqa_list_kb_entries`, and the flow `cqa_publish_entry`. The knowledge base appears in transcripts as a tool call named `cqa_city_faq`. The flows appear in transcripts under their display names, "Request a Human Agent" and "Publish Knowledge Base Entry".
 - **The knowledge-base write tools are not on any agent.** `cqa_write_kb_entry` and `cqa_create_handoff_case` are only called by the flows, after a human clicks. That is a design fact from the manifest, not a measured result. **One deliberate exception:** `cqa_manage_unanswered_question` is attached to `cqa_maintainer` and acts directly, after the official confirms in chat. It only writes bookkeeping records about unanswered questions (dismiss or promote) into `cqa_store`, never a FAQ entry.
-- **The knowledge base is versioned.** One document per entry version, named `QA-<nnn>_v<k>.txt`. A change or a retirement is a new version; old versions stay as an audit trail; the citizen agent must use the highest `Versio` and treat `kumottu` (revoked) as no answer.
+- **The knowledge base is versioned.** One CSV document per entry version, named `QA-<nnn>_v<k>.csv`, with one question and answer pair per row: the main question and each similar phrasing (at most 3) are their own rows. Question, similar phrasings, answer and source together may be at most 2500 characters. A change or a retirement is a new version; old versions stay as an audit trail; the citizen agent must use the highest `Version` and treat `kumottu` (revoked) as no answer.
 - **The store is append-only.** A dismissed question is hidden from all lists, not deleted: the record stays in `cqa_store`.
 - **The model varies.** Tool order and wording differ between runs. Do not promise exact text.
 
@@ -69,22 +69,22 @@ Each scene has: **Prompt**, **Expected behaviour**, **Point out**, **Fallback**.
 | Scene | Verified how |
 |---|---|
 | 1 English question, Finnish entry | Verified live in browser after the no-topics change (confirmed by the user). 4-block English layout quoting the Finnish parking-permit entry v1 verbatim, with informal translation and source line; no company price. |
-| 2 Swedish, ambiguous permit | Verified live in browser after the no-topics change (confirmed by the user). Replied in Swedish, did not give a price, listed both canonical permit types, asked clarification, offered human handoff. |
-| 3 Newest version (waste) | Verified live in browser after the no-topics change (confirmed by the user). Answered from the waste entry v2 (two weeks from 1.3.2026), 4-block layout, cited the then-named official, omitted v1. |
-| 4 Revoked entry (swimming card) | Verified live in browser after the no-topics change (confirmed by the user). Stated in English that the KB has no valid answer, offered human agent, did not serve the revoked v1 cashier answer. |
-| 5 No entry (fishing permit) | Verified live in browser after the no-topics change (confirmed by the user). Stated in English that no valid answer exists in the KB, offered human agent, did not improvise rules or prices. |
+| 2 Swedish, ambiguous permit | Verified live in browser after the CSV rework and redeploy, 2026-12-09 (confirmed by the user). Earlier run: replied in Swedish, did not give a price, listed both canonical permit types, asked clarification, offered human handoff. |
+| 3 Newest version (waste) | Verified live in browser after the CSV rework and redeploy, 2026-12-09 (confirmed by the user). Earlier run: answered from the waste entry v2 (two weeks from 1.3.2026), 4-block layout, cited the then-named official, omitted v1. |
+| 4 Revoked entry (swimming card) | Verified live in browser after the CSV rework and redeploy, 2026-12-09 (confirmed by the user). Earlier run: stated in English that the KB has no valid answer, offered human agent, did not serve the revoked v1 cashier answer. |
+| 5 No entry (fishing permit) | Verified live in browser after the CSV rework and redeploy, 2026-12-09 (confirmed by the user). Earlier run: stated in English that no valid answer exists in the KB, offered human agent, did not improvise rules or prices. |
 | 6 Ukrainian question | Verified live in browser after the no-topics change (confirmed by the user). Handled in Ukrainian, quoted the Finnish library-card entry v1 verbatim, provided informal Ukrainian translation (free for residents). |
 | 7 Human handoff | The confirmation form was removed afterwards, so the earlier live check no longer applies. **Not yet re-verified:** redeploy, then confirm the flow creates the case at once and returns `SIMULATED HANDOFF CREATED. Case number: HC-xxxxxx...`. |
 | 8 Not a city question | Verified live in browser after the no-topics change (confirmed by the user). |
-| 9 Two lists of unanswered questions | Verified live in browser after the no-topics change (confirmed by the user). Called `cqa_list_unanswered_questions`, displayed the gap table, offered to draft an entry, asked for official input, did not invent an answer. |
+| 9 Two lists of unanswered questions | Verified live in browser after the CSV rework and redeploy, 2026-12-09 (confirmed by the user). Earlier run: called `cqa_list_unanswered_questions`, displayed the gap table, offered to draft an entry, asked for official input, did not invent an answer. |
 | 10 Promote a not-city question | Verified live in browser after the no-topics change (confirmed by the user). |
 | 11 Dismiss a question | Verified live in browser after the no-topics change (confirmed by the user). |
 | 12 A real citizen question reaches the official | Verified live in browser after the no-topics change (confirmed by the user). |
 | 13 Missing facts | Verified live in browser after the no-topics change (confirmed by the user). Asked for the missing effective date (YYYY-MM-DD) and source reference, did not invent values, did not open the approval flow. |
-| 14 Existing question, new version | Verified live in browser after the no-topics change (confirmed by the user). Identified the existing parking-permit entry, proposed version 2 replacing v1 with 35 €/mo effective 2026-12-01, validated, asked confirmation, did not create a duplicate entry id. |
+| 14 Existing question, new version | Verified live in browser after the CSV rework and redeploy, 2026-12-09 (confirmed by the user). Earlier run: identified the existing parking-permit entry, proposed version 2 replacing v1 with 35 €/mo effective 2026-12-01, validated, asked confirmation, did not create a duplicate entry id. |
 | 15 New entry, approve | Verified live in browser after the no-topics change (confirmed by the user). Allocated the next free id v1, rendered the `cqa_publish_entry` approval form; on Approve wrote the document to the live KB via the REST API, confirmed stored and noted the index delay. |
 | 16 Citizen asks the new question | Verified live in browser after the no-topics change (confirmed by the user). Retrieved the newly published entry after the index rebuild, responded in English with the 4-block format quoting max 48 hours. |
-| 17 Change an answer: Reject, then Approve | Verified live in browser after the no-topics change (confirmed by the user). Proposed version 2 replacing v1, validated, presented the approval form. Reject recorded the rejection with no changes written; Approve stored the `_v2.txt` document while keeping v1 as audit trail. |
+| 17 Change an answer: Reject, then Approve | Verified live in browser after the no-topics change (confirmed by the user). Proposed version 2 replacing v1, validated, presented the approval form. Reject recorded the rejection with no changes written; Approve stored the `_v2` document (a `.txt` file at the time of that run) while keeping v1 as audit trail. |
 | 18 Evaluation | Not run. Evaluation suite exists (7 citizen test cases); not driven in the live instance. |
 
 ---
@@ -150,7 +150,7 @@ How often is the mixed waste bin of a detached house emptied?
 
 **Point out:**
 
-- Old versions are kept as an audit trail; the rule "use the highest Versio" is in the agent instructions, not in the index.
+- Old versions are kept as an audit trail; the rule "use the highest Version" is in the agent instructions, not in the index.
 
 **Be straight:** version choice depends on the model; do not claim it is guaranteed.
 
@@ -294,14 +294,14 @@ What are citizens asking that we cannot answer yet?
 
 **Expected behaviour (verified live in browser):**
 
-- The agent calls `cqa_list_unanswered_questions` with `category` = `all` and shows two separate tables, most asked first, each with the gap id, the question, the language and how many times it was asked: "Valid unanswered questions" (the fixed examples `U-001` to `U-005`, for example the fishing permit `U-002` asked 4 times, plus live `L-xxxxxx` rows) and "Not city related" (`U-006`, `U-007` plus any live row from scene 8).
+- The agent calls `cqa_list_unanswered_questions` with `category` = `all` and shows two separate tables, most asked first, each with the gap id, the question, the language and how many times it was asked: "Valid unanswered questions" (the fixed examples `U-001` to `U-005`, for example the fishing permit `U-002` asked 4 times, plus live `L-xxxxxx` rows) and "Not city related" (`U-006`, `U-007` plus any live row from scene 8). A live row shows the full question as the citizen wrote it, not a shortened form, and the other wordings that were asked when there are several.
 - It offers to turn a question from the valid list into a new entry and asks for the official's source. It says that a not-city question must be promoted first. It makes up no answer.
 
 **Point out:**
 
 - One pool of questions, two lists. There is no topic filter to pick: the official sees everything citizens asked, split by whether it is about the city.
 
-**Be straight:** the lists hold seven fixed example questions plus the questions citizens really asked. They can change between calls. Dismissed questions are not shown.
+**Be straight:** the lists hold seven fixed example questions plus the questions citizens really asked. They can change between calls. Dismissed questions are not shown. A live question is stored in full (up to 500 characters) inside a file name, so officials read exactly what citizens typed, which can include personal details. The citizen agent is told not to log a message that only asks for a person, but nothing masks personal data in the text.
 
 **Fallback:**
 
@@ -450,8 +450,8 @@ Please add this to the knowledge base. Question: Saako kadulla pitää asuntovau
 **Expected behaviour (verified live in browser):**
 
 - assigned the next free id v1, validated the draft, rendered the `cqa_publish_entry` approval form with full metadata and Approve/Reject buttons.
-- Expected: the id is the next free `QA-nnn` (`QA-019` on a fresh seed, `QA-020` if scene 12 already published one), with no topic. The stored document ends with the line `Vastuuhenkilö: Koivurannan kaupunki`, and the approval form has no "responsible official" row.
-- Approve (earlier run): called `cqa_write_kb_entry` via the REST API, stored the `_v1.txt` document, confirmed it was stored, and noted the search index rebuild delay.
+- Expected: the id is the next free `QA-nnn` (`QA-019` on a fresh seed, `QA-020` if scene 12 already published one), with no topic. Every row of the stored CSV has `Owner` = `Koivurannan kaupunki`, and the approval form has no "responsible official" row.
+- Approve (earlier run, on the `.txt` format): called `cqa_write_kb_entry` via the REST API, stored the `_v1` document, confirmed it was stored, and noted the search index rebuild delay.
 
 **Point out:**
 
@@ -480,7 +480,7 @@ Can I keep a caravan parked on the street overnight?
 
 **Expected behaviour (verified live in browser):**
 
-- after the index rebuild, the citizen agent retrieved the newly published entry, quoted the Finnish 48-hour limit and provided an informal English translation. The source line names Koivurannan kaupunki as the responsible official.
+- after the index rebuild, the citizen agent retrieved the newly published entry, quoted the Finnish 48-hour limit and provided an informal English translation. The source line shows Koivurannan kaupunki as the responsible party.
 
 **Point out:**
 
@@ -504,7 +504,7 @@ Change the answer of QA-001. From 2026-12-01 the resident parking permit costs 3
 
 **Expected behaviour (verified live in browser):**
 
-- proposed version 2 replacing v1, validated, presented the approval form. Reject recorded the rejection with nothing written; Approve stored the `_v2.txt` document in the live KB while preserving v1 as an audit trail. Version 2 replaces `QA-001` v1 and the stored file is `QA-001_v2.txt`.
+- proposed version 2 replacing v1, validated, presented the approval form. Reject recorded the rejection with nothing written; Approve stored the `_v2` document in the live KB while preserving v1 as an audit trail. Version 2 replaces `QA-001` v1 and the stored file is now `QA-001_v2.csv` (it was `QA-001_v2.txt` in the earlier run).
 
 **Point out:**
 
@@ -538,7 +538,7 @@ Not run. The scenario has an evaluation set (`evaluation/citizen-qa/`, 7 citizen
 | English question answered in Finnish (SDK smoke, 1 run, no-answer message) | Language rule did not cover the no-answer message | Fixed in the instructions; retest in the browser |
 | `DELETE` or `PUT` on an existing KB document file fails | The REST API rejects it: `PUT` with an existing file name returned 500 in a spike | This is why every change is a new versioned file name, and why dismiss hides a question instead of deleting its record |
 
-Not seen, so not covered here: behaviour of the approval form and of Approve and Reject in the browser after the no-topics change, the dismiss and promote scenes, the city / not-city decision in the browser, index delay on the full knowledge base, concurrent edits by two officials.
+Not seen, so not covered here: behaviour of the approval form and of Approve and Reject in the browser after the no-topics change, the dismiss and promote scenes, the city / not-city decision in the browser, index delay on the full knowledge base, concurrent edits by two officials, retrieval of the CSV rows by the citizen agent, the full-length question in the official's list, and the entry list after a publish.
 
 ## 8. Things not to say
 
@@ -554,7 +554,7 @@ Not seen, so not covered here: behaviour of the approval form and of Approve and
 
 **What the platform made easy**
 
-- Two agents over one knowledge base, imported from YAML and a folder of `.txt` files.
+- Two agents over one knowledge base, imported from YAML and a folder of `.csv` files.
 - A governed write: the approval step is a flow, and the tool that writes to the knowledge base is not given to any agent.
 - Multilingual retrieval with the `ibm/granite-embedding-278m-multilingual` embeddings model over Finnish documents, with the language rules in the instructions.
 - No topic taxonomy to maintain: entries are plain `QA-nnn` numbers, and the agent finds them by meaning. The unanswered questions are split into city and not-city by the agent, and the official can overrule it.
@@ -563,6 +563,7 @@ Not seen, so not covered here: behaviour of the approval form and of Approve and
 
 - The knowledge-base REST API cannot replace or delete an existing file in the way the documentation suggests (a spike showed `PUT` with an existing name returning 500, and `DELETE` rejecting every request tried), so the design uses one new file per entry version, and dismiss is a new hidden-record file, not a delete.
 - Versions in a vector index: the agent has to choose the highest version itself, and a first smoke run served a revoked version until the instructions were changed.
+- Keeping the original unanswered question: the file body of a stored document cannot be read back, so the full question is encoded in the file name. A probe showed the default chunk size of 400 breaks the index on long names, so `cqa_store` uses a chunk size of 2000. The same probe is not yet repeated on the redeployed store.
 - The write needs a connection with an API key, set by hand once.
 
 **When NOT to use an agent**
@@ -582,5 +583,6 @@ Not seen, so not covered here: behaviour of the approval form and of Approve and
 ## 10. After the demo
 
 - Scenes 12, 15 and 17 write to the live knowledge base. Re-running `python wxodemo.py deploy citizen-qa` re-imports the seed. Whether it removes every added document was not verified, so check the knowledge base before the next demo.
+- After the CSV and original-question rework, `cqa_city_faq` and `cqa_store` must be removed and imported again (there is no delete API for single documents), because old `.txt` documents and shortened gap names do not mix with the new `.csv` documents and encoded names.
 - Scene 12 adds an entry for the fishing permit, so scene 5 no longer shows "no valid answer" until the knowledge base is reset.
 - Scenes 10, 11 and 12 write records into `cqa_store` (a promote, a dismiss, a closed gap). The store keeps them, so `U-007` stays in the valid list and `U-006` stays hidden until the store is cleared or the ids are changed. How to clear them was not verified.

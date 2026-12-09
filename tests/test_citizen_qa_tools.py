@@ -8,7 +8,9 @@ write logic is correct, not that the real instance accepts it (that is checked i
 
 from __future__ import annotations
 
+import csv
 import inspect
+import io
 import json
 import sys
 from pathlib import Path
@@ -82,17 +84,18 @@ def run(fake, fields=None, wait=30):
 # write_entry
 # ---------------------------------------------------------------------------
 def test_new_entry_is_written_as_a_new_file_in_the_validated_format():
-    fake = FakeWxo(files=["QA-001_v1.txt"])
+    fake = FakeWxo(files=["QA-001_v1.csv"])
     out = run(fake)
     assert out["status"] == "stored" and out["stored"] is True
-    assert out["file_name"] == "QA-019_v1.txt" and out["reference"] == "QA-019 v1"
+    assert out["file_name"] == "QA-019_v1.csv" and out["reference"] == "QA-019 v1"
     assert out["index_status"] == "ready"
-    assert fake.written["QA-019_v1.txt"] == entry_mod.render(entry_mod.validate(good())["normalized"])
-    assert [c[0] for c in fake.calls].count("PUT") == 1
+    assert fake.written["QA-019_v1.csv"] == entry_mod.render(entry_mod.validate(good())["normalized"])
+    assert [c[0] for c in fake.calls].count("PUT") == 1  # this fake has no cqa_store: mirror fails
+    assert out["mirror_written"] is False and out["mirror_error_code"] == "KB_NOT_FOUND"
 
 
 def test_next_version_is_accepted_and_skipped_or_repeated_versions_are_refused():
-    files = ["QA-019_v1.txt"]
+    files = ["QA-019_v1.csv"]
     v2 = good(version=2, replaces="QA-019 v1", answer="Kolme tuntia.", effective_date="2026-06-01")
     assert run(FakeWxo(files=files), v2)["status"] == "stored"
     for bad in (good(version=1), good(version=3, replaces="QA-019 v2")):
@@ -117,10 +120,11 @@ def test_invalid_entry_is_rejected_before_any_network_call():
 
 
 def test_revoking_is_a_new_version_with_status_kumottu():
-    fake = FakeWxo(files=["QA-019_v1.txt"])
+    fake = FakeWxo(files=["QA-019_v1.csv"])
     out = run(fake, good(version=2, replaces="QA-019 v1", status="kumottu", answer="Kumottu."))
     assert out["status"] == "stored" and out["entry_status"] == "kumottu"
-    assert "Tila: kumottu" in fake.written["QA-019_v2.txt"]
+    parsed = entry_mod.parse(fake.written["QA-019_v2.csv"])
+    assert parsed["status"] == "kumottu" and parsed["replaces"] == "QA-019 v1"
 
 
 @pytest.mark.parametrize("fake, code", [
@@ -149,7 +153,7 @@ def test_secrets_never_appear_in_results():
 # ---------------------------------------------------------------------------
 # list_entries (cqa_list_kb_entries)
 # ---------------------------------------------------------------------------
-SEED_FILES = [p.name for p in sorted(SEED_DIR.glob("*.txt"))]
+SEED_FILES = [p.name for p in sorted(SEED_DIR.glob("*.csv"))]
 
 
 def list_all(fake=None):
@@ -173,7 +177,8 @@ def test_list_entries_gives_one_next_free_id():
 
 
 def test_list_entries_ignores_other_files_and_handles_an_empty_kb():
-    out = list_all(FakeWxo(files=["seed.txt", "notes.docx", "QA-007_v1.txt", "QA-PARK-009_v1.txt"]))
+    out = list_all(FakeWxo(files=["seed.txt", "notes.docx", "QA-007_v1.csv", "QA-007_v2.txt",
+                                  "QA-PARK-009_v1.csv"]))
     assert [e["entry_id"] for e in out["entries"]] == ["QA-007"]
     assert out["next_free_entry_id"] == "QA-008"
     empty = list_all(FakeWxo(files=[]))
@@ -197,7 +202,7 @@ def test_list_tool_does_not_write(monkeypatch):
     fake = FakeWxo(files=SEED_FILES)
     monkeypatch.setattr(cqa_writer, "_kb_credentials", lambda: ("k", "https://x/instances/1", ""))
     real = cqa_writer.list_entries
-    monkeypatch.setattr(cqa_writer, "list_entries", lambda *a: real(*a, http=fake))
+    monkeypatch.setattr(cqa_writer, "list_entries", lambda *a, **k: real(*a, http=fake, **k))
     out = json.loads(cqa_writer.cqa_list_kb_entries.fn())
     assert out["status"] == "found" and out["next_free_entry_id"] == "QA-019"
     assert "PUT" not in [c[0] for c in fake.calls]
@@ -224,7 +229,10 @@ def test_list_entries_includes_questions_answers_and_all_version_details():
 
 
 def test_get_kb_entry_tool(monkeypatch):
+    fake = FakeWxo(files=SEED_FILES)
     monkeypatch.setattr(cqa_writer, "_kb_credentials", lambda: ("k", "https://x/instances/1", ""))
+    real = cqa_writer.get_entry_details
+    monkeypatch.setattr(cqa_writer, "get_entry_details", lambda *a, **k: real(*a, http=fake, **k))
     out = json.loads(cqa_writer.cqa_get_kb_entry.fn("QA-013"))
     assert out["status"] == "found"
     assert out["entry_id"] == "QA-013"
@@ -237,7 +245,7 @@ def test_get_kb_entry_tool(monkeypatch):
 
 
 def test_entry_parse_function():
-    seed_file = SEED_DIR / "QA-001_v1.txt"
+    seed_file = SEED_DIR / "QA-001_v1.csv"
     parsed = entry_mod.parse(seed_file.read_text(encoding="utf-8"))
     assert parsed["entry_id"] == "QA-001"
     assert parsed["version"] == 1
@@ -263,7 +271,7 @@ def test_newly_written_entry_is_registered_and_returned_in_list_and_get():
     }
     write_res = cqa_writer.write_entry(new_entry_fields, "k", "https://x/instances/1", http=fake, sleep=lambda s: None)
     assert write_res["status"] == "stored"
-    assert "QA-025_v1.txt" in fake.files
+    assert "QA-025_v1.csv" in fake.files
 
     # Now list_entries sees QA-025 and returns its question/answer
     out = cqa_writer.list_entries("k", "https://x/instances/1", http=fake)
@@ -338,21 +346,21 @@ def test_validation_has_no_owner_or_authority_rule_and_ignores_an_old_owner_id()
     assert "topic" not in normalized
 
 
-def test_entry_text_owner_line_is_the_city_without_id_or_unit():
+def test_entry_text_owner_column_is_the_city_without_id_or_unit():
     text = entry_mod.render(entry_mod.validate(good_entry())["normalized"])
-    assert "Vastuuhenkilö: Koivurannan kaupunki\n" in text
-    owner_line = next(line for line in text.splitlines() if line.startswith("Vastuuhenkilö:"))
-    assert owner_line == "Vastuuhenkilö: Koivurannan kaupunki"
-    assert "O-1" not in text and "(" not in owner_line
-    assert "Aihe:" not in text
+    rows = list(csv.DictReader(io.StringIO(text)))
+    assert {r["Owner"] for r in rows} == {"Koivurannan kaupunki"}
+    assert "O-1" not in text
+    assert "Aihe" not in text.splitlines()[0]
     assert entry_mod.OWNER == "Koivurannan kaupunki"
 
 
-def test_written_document_carries_the_city_owner_line():
+def test_written_document_carries_the_city_owner_column():
     fake = FakeWxo(files=[])
     out = run(fake)
     assert out["status"] == "stored"
-    assert "Vastuuhenkilö: Koivurannan kaupunki\n" in fake.written["QA-019_v1.txt"]
+    parsed = entry_mod.parse(fake.written["QA-019_v1.csv"])
+    assert parsed["owner"] == "Koivurannan kaupunki"
 
 
 def _params(tool):
@@ -363,6 +371,8 @@ def test_tool_schemas_have_no_owner_id_or_topic():
     assert "owner_id" not in _params(cqa.cqa_validate_entry)
     assert "topic" not in _params(cqa.cqa_validate_entry)
     assert "topic_hint" not in _params(cqa.cqa_log_unanswered_question)
+    assert "neutral_restatement" not in _params(cqa.cqa_log_unanswered_question)
+    assert "original_question" in _params(cqa.cqa_log_unanswered_question)
     assert "category" in _params(cqa.cqa_log_unanswered_question)
     assert "topic" not in _params(cqa.cqa_list_unanswered_questions)
     assert "category" in _params(cqa.cqa_list_unanswered_questions)
@@ -371,8 +381,10 @@ def test_tool_schemas_have_no_owner_id_or_topic():
     assert _params(cqa.cqa_manage_unanswered_question) == ["gap_id", "action"]
     out = json.loads(cqa.cqa_validate_entry.fn(**good_entry()))
     assert out["valid"] is True
-    assert "Vastuuhenkilö: Koivurannan kaupunki" in out["document_text"]
-    assert "Aihe:" not in out["document_text"]
+    assert out["file_name"] == "QA-001_v1.csv"
+    assert out["document_text"] == entry_mod.render(entry_mod.validate(good_entry())["normalized"])
+    assert out["document_text"].splitlines()[0] == ",".join(entry_mod.COLUMNS)
+    assert "Koivurannan kaupunki" in out["document_text"]
     assert json.loads(cqa.cqa_validate_entry.fn(**good_entry(entry_id="INVALID")))["valid"] is False
 
 
@@ -402,11 +414,13 @@ def test_scenario_manifest_and_maintainer_no_longer_list_the_authority_tool():
 # seed knowledge base
 # ---------------------------------------------------------------------------
 def test_every_seed_file_matches_the_name_and_format_the_tools_produce():
-    files = sorted(SEED_DIR.glob("*.txt"))
+    files = sorted(SEED_DIR.glob("*.csv"))
     assert len(files) == 20
+    assert not list(SEED_DIR.glob("*.txt"))
     for path in files:
         text = path.read_text(encoding="utf-8")
         assert "\r" not in text
         stem_id, _, v = path.stem.rpartition("_v")
-        assert f"Tunnus: {stem_id}" in text and f"Versio: {v}" in text
+        parsed = entry_mod.parse(text)
+        assert parsed["entry_id"] == stem_id and parsed["version"] == int(v)
         assert entry_mod.filename(stem_id, int(v)) == path.name
