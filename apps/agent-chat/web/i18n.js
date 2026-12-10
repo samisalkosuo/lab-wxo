@@ -1,5 +1,5 @@
 /*
- * Citizen chat i18n (plain script, no build step).
+ * Agent chat i18n (plain script, no build step).
  *
  * Loads per-language `.properties` files from /i18n/<code>.properties and exposes `window.i18n`:
  *   i18n.t(key, params)            translated text, {name} placeholders replaced, English fallback
@@ -25,7 +25,7 @@
 
   var LANGUAGES = ['en', 'fi', 'sv'];
   var DEFAULT_LANGUAGE = 'en';
-  var STORAGE_KEY = 'citizen_chat_language';
+  var STORAGE_KEY = 'agent_chat_language';
   var BASE_PATH = '/i18n/';
   var LOADING_CLASS = 'i18n-loading';
 

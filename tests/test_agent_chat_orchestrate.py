@@ -5,15 +5,17 @@ import json
 
 import pytest
 
-import citizen_chat.orchestrate as orch
-from citizen_chat.orchestrate import (
+import agent_chat.orchestrate as orch
+from agent_chat.orchestrate import (
     AGENTS_PATH,
     FALLBACK_LIFETIME_SECONDS,
     REFRESH_MARGIN_SECONDS,
+    AgentCatalog,
     OrchestrateClient,
     OrchestrateError,
     TokenProvider,
     agent_items,
+    list_agents,
     resolve_agent_id,
     token_expiry,
 )
@@ -208,7 +210,7 @@ def test_resolve_agent_id_not_found_lists_available_agents_and_how_to_fix_it():
     assert "'cqa_citizen' was not found" in message
     assert "available: alpha, zeta" in message
     assert "deploy citizen-qa" in message
-    assert "CITIZEN_CHAT_AGENT" in message
+    assert "agent_chat_AGENT" in message
 
 
 def test_resolve_agent_id_ignores_a_match_without_an_id():
@@ -228,3 +230,67 @@ def test_resolve_agent_id_hides_upstream_details_when_the_catalog_call_fails():
         resolve_agent_id(client, "cqa_citizen")
     assert "secret-upstream-detail" not in str(err.value)
     assert "WXO_URL" in str(err.value)
+
+
+# --- list_agents / AgentCatalog ----------------------------------------------------------------
+
+
+def test_list_agents_sorts_case_insensitively_and_skips_hidden_and_incomplete_items():
+    client = FakeClient(
+        [
+            {"name": "b_agent", "id": "2", "display_name": " Bee "},
+            {"name": "Alpha", "id": "1"},
+            {"name": "a_second", "id": "3", "display_name": 5},
+            {"name": "hidden", "id": "4", "hidden": True},
+            {"name": "no_id"},
+            {"id": "5"},
+        ]
+    )
+    agents = list_agents(client)
+    assert [a.name for a in agents] == ["a_second", "Alpha", "b_agent"]
+    assert [a.display_name for a in agents] == ["", "", "Bee"]
+    assert [a.id for a in agents] == ["3", "1", "2"]
+
+
+def test_list_agents_hides_upstream_details_when_the_catalog_call_fails():
+    client = FakeClient(error=ExportError("HTTP 500: secret-upstream-detail"))
+    with pytest.raises(OrchestrateError) as err:
+        list_agents(client)
+    assert "secret-upstream-detail" not in str(err.value)
+
+
+def test_catalog_caches_the_list_until_the_ttl_expires():
+    client = FakeClient([{"name": "a", "id": "1"}])
+    clock = Clock()
+    catalog = AgentCatalog(client, ttl_seconds=60, clock=clock)
+    catalog.agents()
+    clock.now += 59
+    catalog.agents()
+    assert len(client.paths) == 1
+    clock.now += 2
+    catalog.agents()
+    assert len(client.paths) == 2
+
+
+def test_catalog_resolve_finds_a_cached_agent_without_another_call():
+    client = FakeClient([{"name": "a", "id": "1"}])
+    catalog = AgentCatalog(client, clock=Clock())
+    assert catalog.resolve("a").id == "1"
+    assert catalog.resolve("a").id == "1"
+    assert len(client.paths) == 1
+
+
+def test_catalog_resolve_refreshes_on_a_miss_but_not_more_than_every_few_seconds():
+    client = FakeClient([{"name": "a", "id": "1"}])
+    clock = Clock()
+    catalog = AgentCatalog(client, ttl_seconds=600, clock=clock)
+    assert catalog.resolve("new") is None  # first call loads the list
+    assert len(client.paths) == 1
+
+    client.result = [{"name": "a", "id": "1"}, {"name": "new", "id": "9"}]
+    assert catalog.resolve("new") is None  # a miss right after a load does not refetch
+    assert len(client.paths) == 1
+
+    clock.now += AgentCatalog.MISS_REFRESH_SECONDS
+    assert catalog.resolve("new").id == "9"  # later, a miss refreshes the list
+    assert len(client.paths) == 2

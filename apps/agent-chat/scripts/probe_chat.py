@@ -1,8 +1,8 @@
 """Probe script to test the watsonx Orchestrate chat/completions endpoint.
 
-Run from the repo root or apps/citizen-chat:
+Run from the repo root or apps/agent-chat:
 
-    python apps/citizen-chat/scripts/probe_chat.py
+    python apps/agent-chat/scripts/probe_chat.py
 
 This script:
 1. Resolves the citizen-qa agent ID.
@@ -21,7 +21,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-# Ensure citizen_chat and repo src/ are on sys.path
+# Ensure agent_chat and repo src/ are on sys.path
 _SCRIPT_DIR = Path(__file__).resolve().parent
 _APP_DIR = _SCRIPT_DIR.parent
 _REPO_ROOT = _APP_DIR.parent.parent
@@ -31,8 +31,8 @@ if str(_APP_DIR) not in sys.path:
 if str(_REPO_ROOT / "src") not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT / "src"))
 
-from citizen_chat.orchestrate import OrchestrateClient, resolve_agent_id  # noqa: E402
-from citizen_chat.settings import load_settings  # noqa: E402
+from agent_chat.orchestrate import OrchestrateClient, resolve_agent_id  # noqa: E402
+from agent_chat.settings import load_settings  # noqa: E402
 from wxodemo.logging_setup import register_secret  # noqa: E402
 
 

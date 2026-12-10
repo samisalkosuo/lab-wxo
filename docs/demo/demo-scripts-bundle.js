@@ -120,7 +120,7 @@ window.DEMO_SCRIPTS = {
     "items": [
      {
       "t": "note",
-      "text": "The flow has no form, so this scene also works from the CLI, the run API and the `apps/citizen-chat` web app. Use a fresh conversation."
+      "text": "The flow has no form, so this scene also works from the CLI, the run API and the `apps/agent-chat` web app. Use a fresh conversation."
      },
      {
       "t": "prompt",

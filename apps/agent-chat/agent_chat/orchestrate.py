@@ -16,6 +16,7 @@ import json
 import threading
 import time
 from collections.abc import Callable
+from dataclasses import dataclass
 from typing import Any
 
 from wxodemo.chats import Api, ExportError, get_token
@@ -107,6 +108,93 @@ def agent_items(result: Any) -> list[dict]:
     return [item for item in items if isinstance(item, dict)] if isinstance(items, list) else []
 
 
+@dataclass(frozen=True)
+class AgentInfo:
+    """One selectable agent: technical name, Orchestrate ID (server side only), display name."""
+
+    name: str
+    id: str
+    display_name: str = ""
+
+
+def list_agents(client: OrchestrateClient) -> list[AgentInfo]:
+    """All agents of the instance, sorted alphabetically by name (case-insensitive).
+
+    Raises OrchestrateError when the catalog cannot be read.
+    """
+    try:
+        result = client.request_json(AGENTS_PATH)
+    except ExportError as exc:
+        get_logger().debug("agent catalog request failed: %s", exc)
+        raise OrchestrateError(
+            "Could not read the agent list from watsonx Orchestrate. Check WXO_URL, WXO_API_KEY "
+            "and WXO_ENV_TYPE, and that the instance is reachable."
+        ) from exc
+
+    agents: dict[str, AgentInfo] = {}
+    for item in agent_items(result):
+        name, agent_id = item.get("name"), item.get("id")
+        if not name or not agent_id or item.get("hidden") is True:
+            continue
+        display = item.get("display_name")
+        agents[str(name)] = AgentInfo(
+            name=str(name),
+            id=str(agent_id),
+            display_name=display.strip() if isinstance(display, str) else "",
+        )
+    return sorted(agents.values(), key=lambda agent: (agent.name.lower(), agent.name))
+
+
+class AgentCatalog:
+    """Thread-safe, briefly cached list of the instance's agents.
+
+    A newly deployed agent shows up after the cache expires, or at once when it is asked for by
+    name (`resolve` refreshes on a miss, at most once per `MISS_REFRESH_SECONDS`).
+    """
+
+    MISS_REFRESH_SECONDS = 5
+
+    def __init__(
+        self,
+        client: OrchestrateClient,
+        *,
+        ttl_seconds: float = 60,
+        clock: Callable[[], float] = time.time,
+    ) -> None:
+        self._client = client
+        self._ttl = ttl_seconds
+        self._clock = clock
+        self._lock = threading.Lock()
+        self._agents: list[AgentInfo] = []
+        self._loaded_at: float | None = None
+
+    def _refresh_locked(self) -> None:
+        self._agents = list_agents(self._client)
+        self._loaded_at = self._clock()
+
+    def agents(self) -> list[AgentInfo]:
+        """The cached list, reloaded when older than the TTL. Raises OrchestrateError."""
+        with self._lock:
+            if self._loaded_at is None or self._clock() - self._loaded_at >= self._ttl:
+                self._refresh_locked()
+            return list(self._agents)
+
+    def resolve(self, name: str) -> AgentInfo | None:
+        """The agent called `name`, or None when the instance has no such agent."""
+        with self._lock:
+            now = self._clock()
+            stale = self._loaded_at is None or now - self._loaded_at >= self._ttl
+            if stale:
+                self._refresh_locked()
+            found = next((a for a in self._agents if a.name == name), None)
+            if found is None and not stale and now - (self._loaded_at or 0) >= (
+                self.MISS_REFRESH_SECONDS
+            ):
+                self._refresh_locked()
+                found = next((a for a in self._agents if a.name == name), None)
+            return found
+
+
 def resolve_agent_id(client: OrchestrateClient, agent_name: str) -> str:
     """Agent name to Orchestrate agent ID. Raises OrchestrateError with an actionable message."""
     try:
@@ -129,5 +217,5 @@ def resolve_agent_id(client: OrchestrateClient, agent_name: str) -> str:
         f"Agent '{agent_name}' was not found in this watsonx Orchestrate instance "
         f"(available: {available}).\n"
         f"Deploy it first, for example: python wxodemo.py deploy citizen-qa\n"
-        f"Or set CITIZEN_CHAT_AGENT to the name of an agent that exists."
+        f"Or set agent_chat_AGENT to the name of an agent that exists."
     )

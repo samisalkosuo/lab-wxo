@@ -35,21 +35,36 @@
   <header class="chat-header" role="banner">
     <div class="header-inner">
       <div class="header-brand">
-        <span class="header-prefix" data-i18n="header.prefix">City Services</span>
-        <span class="header-title" data-i18n="header.title">Citizen Assistant</span>
+        <span class="header-prefix" data-i18n="header.prefix">Agent chat</span>
+        <!-- Set by app.js: title of the selected agent in the selected language -->
+        <span id="header-title" class="header-title">Citizen Assistant</span>
       </div>
-      <!-- Language switcher (upper right) -->
-      <div class="header-language cds--select">
-        <label for="language-select" class="cds--label cds--visually-hidden" data-i18n="language.label">Language</label>
-        <div class="cds--select-input__wrapper">
-          <select id="language-select" class="cds--select-input language-select" name="language">
-            <option value="en" lang="en" data-i18n="language.name.en">English</option>
-            <option value="fi" lang="fi" data-i18n="language.name.fi">Suomi</option>
-            <option value="sv" lang="sv" data-i18n="language.name.sv">Svenska</option>
-          </select>
-          <svg class="cds--select__arrow" width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" focusable="false">
-            <path d="M8 11L3 6 3.7 5.3 8 9.6 12.3 5.3 13 6z"></path>
-          </svg>
+      <div class="header-controls">
+        <!-- Agent switcher (left of the language switcher); options are filled by app.js -->
+        <div class="header-language header-agent cds--select">
+          <label for="agent-select" class="cds--label cds--visually-hidden" data-i18n="agent.label">Agent</label>
+          <div class="cds--select-input__wrapper">
+            <select id="agent-select" class="cds--select-input language-select agent-select" name="agent">
+              <option value="cqa_citizen">cqa_citizen</option>
+            </select>
+            <svg class="cds--select__arrow" width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" focusable="false">
+              <path d="M8 11L3 6 3.7 5.3 8 9.6 12.3 5.3 13 6z"></path>
+            </svg>
+          </div>
+        </div>
+        <!-- Language switcher (upper right) -->
+        <div class="header-language cds--select">
+          <label for="language-select" class="cds--label cds--visually-hidden" data-i18n="language.label">Language</label>
+          <div class="cds--select-input__wrapper">
+            <select id="language-select" class="cds--select-input language-select" name="language">
+              <option value="en" lang="en" data-i18n="language.name.en">English</option>
+              <option value="fi" lang="fi" data-i18n="language.name.fi">Suomi</option>
+              <option value="sv" lang="sv" data-i18n="language.name.sv">Svenska</option>
+            </select>
+            <svg class="cds--select__arrow" width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" focusable="false">
+              <path d="M8 11L3 6 3.7 5.3 8 9.6 12.3 5.3 13 6z"></path>
+            </svg>
+          </div>
         </div>
       </div>
     </div>

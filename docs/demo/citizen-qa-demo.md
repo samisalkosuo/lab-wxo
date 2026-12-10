@@ -30,7 +30,7 @@ For a human presenter. **Scenes 1 to 17 were driven live in the browser after th
 - **Imported agents are draft until deployed.** `wxodemo deploy` already runs `orchestrate agents deploy --name cqa_citizen` and `--name cqa_maintainer`. If you imported by hand, run those commands, then reload the chat page. Until then the chat UI shows only `AskOrchestrate`.
 - **Remote auth expires after 2 hours.** Re-activate before the demo (see the reset checklist).
 - Both agents use `groq/openai/gpt-oss-120b`, and the knowledge base uses the embeddings model `ibm/granite-embedding-278m-multilingual`. The instance must offer both.
-- The browser needs access to your WXO instance web UI. The knowledge-base approval form only renders there. It cannot be driven from the CLI or the run API. The human handoff has no form since it was removed so that the `apps/citizen-chat` web app cannot get stuck.
+- The browser needs access to your WXO instance web UI. The knowledge-base approval form only renders there. It cannot be driven from the CLI or the run API. The human handoff has no form since it was removed so that the `apps/agent-chat` web app cannot get stuck.
 - Do **not** use `orchestrate chat ask` for the demo or for rehearsal in a script shell. It hangs when run non-interactively.
 
 ## 3. Opening the right chat UI
@@ -227,7 +227,7 @@ Can I get a fishing permit for the lake in town?
 
 ## Scene 7 - Human agent (handoff)
 
-The flow has no form, so this scene also works from the CLI, the run API and the `apps/citizen-chat` web app. Use a fresh conversation.
+The flow has no form, so this scene also works from the CLI, the run API and the `apps/agent-chat` web app. Use a fresh conversation.
 
 **Prompt (type exactly):**
 

@@ -5,7 +5,7 @@ are not deployed to watsonx Orchestrate; they call the agents that are already d
 
 | App | What it is |
 | :--- | :--- |
-| [`citizen-chat/`](citizen-chat/README.md) | Public-facing chat for the `cqa_citizen` agent (scenario `citizen-qa`). |
+| [`agent-chat/`](agent-chat/README.md) | Generic chat page for any Orchestrate agent (default: `cqa_citizen`, scenario `citizen-qa`). |
 
 ## Convention
 
@@ -33,9 +33,9 @@ python -m pip install -r apps/requirements.txt
 apps/
   README.md            this file
   requirements.txt     pinned dependencies shared by the apps
-  citizen-chat/
+  agent-chat/
     README.md
-    citizen_chat/      server package (run with: python -m citizen_chat)
+    agent_chat/      server package (run with: python -m agent_chat)
     web/               static UI files
     scripts/           probe_chat.py, a live probe of the chat stream
 ```

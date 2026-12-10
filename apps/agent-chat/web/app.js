@@ -1,5 +1,5 @@
 /**
- * Citizen QA Chat Application
+ * Agent Chat Application
  * Carbon Web Components + Plain JavaScript (No build step)
  *
  * Conversations live in this browser tab only (sessionStorage). Nothing is stored on the
@@ -10,8 +10,13 @@
   'use strict';
 
   // Configuration and constants
-  const STATE_STORAGE_KEY = 'citizen_chat_state_v1';
+  const STATE_STORAGE_KEY = 'agent_chat_state_v1';
   const TITLE_MAX_CHARS = 40;
+  const CITIZEN_AGENT = 'cqa_citizen'; // the only agent with its own welcome text
+
+  // Agents of the Orchestrate instance (from /api/agents): [{ name, display_name }], by name.
+  let agents = [];
+  let defaultAgent = CITIZEN_AGENT;
 
   let maxMessageChars = 1000;
   let isStreaming = false;
@@ -19,7 +24,10 @@
   let updateActiveRateAlert = null;
   let currentAlert = null;
 
-  /** State: { activeId, conversations: [{ id, title, createdAt, messages: [{role, text, time}] }] } */
+  /**
+   * State: { activeId, conversations: [{ id, agent, title, createdAt, messages: [{role, text, time}] }] }
+   * `agent` is the technical agent name the conversation talks to.
+   */
   let state = { activeId: null, conversations: [] };
 
   // DOM Elements
@@ -28,6 +36,8 @@
   const chatInput = document.getElementById('chat-input');
   const btnSend = document.getElementById('btn-send');
   const btnNewChat = document.getElementById('btn-new-chat');
+  const agentSelect = document.getElementById('agent-select');
+  const headerTitle = document.getElementById('header-title');
   const conversationList = document.getElementById('conversation-list');
   const charCount = document.getElementById('char-count');
   const alertContainer = document.getElementById('alert-container');
@@ -115,6 +125,9 @@
     } catch {
       // Ignore corrupt state and start fresh.
     }
+    state.conversations.forEach((c) => {
+      if (!c.agent) c.agent = defaultAgent; // conversations saved before agent selection existed
+    });
     if (!state.conversations.some((c) => c.id === state.activeId)) {
       state.activeId = state.conversations.length ? state.conversations[0].id : null;
     }
@@ -123,8 +136,14 @@
     }
   }
 
-  function createConversation() {
-    const conversation = { id: newId(), title: null, createdAt: Date.now(), messages: [] };
+  function createConversation(agent) {
+    const conversation = {
+      id: newId(),
+      agent: agent || defaultAgent,
+      title: null,
+      createdAt: Date.now(),
+      messages: [],
+    };
     state.conversations.unshift(conversation);
     state.activeId = conversation.id;
     saveState();
@@ -165,6 +184,88 @@
 
     applyTheme(prefersDark.matches);
     prefersDark.addEventListener('change', (e) => applyTheme(e.matches));
+  }
+
+  // ---------------------------------------------------------------------------
+  // Agents
+  // ---------------------------------------------------------------------------
+
+  /**
+   * Fetch the agents of the Orchestrate instance. On failure only the default agent is offered.
+   */
+  async function loadAgents() {
+    try {
+      const resp = await fetch('/api/agents');
+      if (resp.ok) {
+        const data = await resp.json();
+        if (typeof data.default === 'string' && data.default) defaultAgent = data.default;
+        if (Array.isArray(data.agents)) {
+          agents = data.agents.filter((a) => a && typeof a.name === 'string' && a.name);
+        }
+      }
+    } catch {
+      // Keep the fallback below.
+    }
+    if (agents.length === 0) agents = [{ name: defaultAgent, display_name: '' }];
+  }
+
+  /**
+   * Title of an agent in the selected language: translation key `agent.title.<name>`, else the
+   * display name from Orchestrate, else the technical name.
+   */
+  function agentTitle(name) {
+    const key = codeKey('agent.title', name);
+    if (key) return t(key);
+    const info = agents.find((a) => a.name === name);
+    return (info && info.display_name) || name;
+  }
+
+  /**
+   * Fill the agent dropdown (technical agent names, alphabetical), select the active conversation's agent, and update header and page title.
+   */
+  function renderAgentUi() {
+    const conversation = activeConversation();
+    const current = conversation ? conversation.agent : defaultAgent;
+    const names = agents.map((a) => a.name);
+    if (!names.includes(current)) names.push(current);
+    names.sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase()) || a.localeCompare(b));
+
+    agentSelect.replaceChildren();
+    names.forEach((name) => {
+      const option = document.createElement('option');
+      option.value = name;
+      option.textContent = name; // technical agent name; only the header title is translated
+      agentSelect.appendChild(option);
+    });
+    agentSelect.value = current;
+
+    const title = agentTitle(current);
+    headerTitle.textContent = title;
+    document.title = `${t('header.prefix')} - ${title}`;
+  }
+
+  /**
+   * Switching agent starts a new conversation (new thread) for that agent; an empty one is reused.
+   */
+  function changeAgent(name) {
+    if (isStreaming) {
+      renderAgentUi();
+      return;
+    }
+    clearRateLimit();
+    clearAlert();
+    const current = activeConversation();
+    if (current && current.messages.length === 0) {
+      current.agent = name;
+      saveState();
+    } else {
+      createConversation(name);
+    }
+    chatInput.value = '';
+    renderAll();
+    updateCharCount();
+    chatInput.focus();
+    announce(t('announce.agent_changed', { agent: agentTitle(name) }));
   }
 
   /**
@@ -230,6 +331,7 @@
    */
   function setNavigationBusy(busy) {
     btnNewChat.disabled = busy;
+    agentSelect.disabled = busy;
     conversationList.querySelectorAll('button').forEach((b) => {
       b.disabled = busy;
     });
@@ -422,7 +524,10 @@
   function renderMessages() {
     messagesContainer.replaceChildren();
     const conversation = activeConversation();
-    appendMessage('assistant', t('welcome.message'), conversation.createdAt);
+    const welcome = conversation.agent === CITIZEN_AGENT
+      ? t('welcome.message')
+      : t('welcome.generic', { agent: agentTitle(conversation.agent) });
+    appendMessage('assistant', welcome, conversation.createdAt);
     conversation.messages.forEach((m) => appendMessage(m.role, m.text, m.time));
   }
 
@@ -448,6 +553,7 @@
   }
 
   function renderAll() {
+    renderAgentUi();
     renderConversationList();
     renderMessages();
   }
@@ -551,6 +657,7 @@
         body: JSON.stringify({
           session_id: sessionId,
           message: messageText,
+          agent: conversation.agent,
         }),
       });
 
@@ -689,7 +796,7 @@
     const current = activeConversation();
     // An empty conversation is reused instead of piling up blank entries.
     if (!current || current.messages.length > 0) {
-      createConversation();
+      createConversation(current ? current.agent : defaultAgent);
     }
     chatInput.value = '';
     renderAll();
@@ -708,6 +815,7 @@
     }
 
     setupTheme();
+    await loadAgents();
     loadState();
     renderAll();
 
@@ -738,6 +846,7 @@
     });
 
     btnNewChat.addEventListener('click', startNewConversation);
+    agentSelect.addEventListener('change', () => changeAgent(agentSelect.value));
 
     conversationList.addEventListener('click', (e) => {
       const button = e.target.closest('button[data-id]');

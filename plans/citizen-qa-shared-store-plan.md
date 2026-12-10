@@ -179,7 +179,7 @@ Only two additive sentences, shown to the user for approval before they are comm
 | `tools/citizen_qa/kbclient.py` | Already there; byte-identical to the `citizen_qa_writer` copy (a test checks this). |
 | `knowledge/citizen-qa-store/cqa_store.yaml` + `STORE_README.txt` | KB definition. |
 | `tests/test_citizen_qa_store.py` | 82 offline tests (FakeWxo pattern, no network, login or `env.cfg`). |
-| `scripts/probe_cqa_store.py` | The live check. New `scripts/` folder (the repo had no scripts folder; `apps/citizen-chat/scripts/probe_chat.py` is app-specific). Reads credentials only through `wxodemo.config.load_config` (env.cfg), the same as `wxodemo.py`. |
+| `scripts/probe_cqa_store.py` | The live check. New `scripts/` folder (the repo had no scripts folder; `apps/agent-chat/scripts/probe_chat.py` is app-specific). Reads credentials only through `wxodemo.config.load_config` (env.cfg), the same as `wxodemo.py`. |
 
 **KB import needs at least one document.** The ADK refuses a KB with neither `documents`,
 `index_config` nor `content_source` (`knowledge_base.py`, `validate_documents_or_index_exists`). The
@@ -699,7 +699,7 @@ records yet; they are only visible in the KB's file list.
   - New evaluation cases (a citizen miss is logged and listed; a published entry closes its gap)
     are proposed as new files only if the user wants them.
   - `python -m pytest -q`, ruff on touched files and `python wxodemo.py validate citizen-qa` pass.
-  - The user deploys and runs the live path: ask an unanswerable question in `apps/citizen-chat`,
+  - The user deploys and runs the live path: ask an unanswerable question in `apps/agent-chat`,
     list it as the maintainer, publish an entry for it, confirm it no longer appears, ask the
     citizen the new question. Only the user's report marks this verified.
 - **Todo list:**
@@ -754,7 +754,7 @@ verified by grep (no `O-10x`, authority or "static" text left except the seed-en
    index is `ready` (check with the `/status` call or `scripts/probe_cqa_store.py`).
 2. Redeploy also re-imports the changed tools (`cqa_create_handoff_case` now needs the connection),
    the maintainer agent (new prompt) and the flow (no `owner_id`).
-3. Run the live path: scene 5 as a citizen (or in `apps/citizen-chat`), scene 8 (the miss is listed),
+3. Run the live path: scene 5 as a citizen (or in `apps/agent-chat`), scene 8 (the miss is listed),
    scene 9 (publish an entry for it; the gap disappears), scene 5 again after the index rebuilds
    (now answered), scene 7 (handoff; a `HC_...` file appears in `cqa_store`), scene 12 (approval
    form has no responsible-official row; stored text ends with `Koivurannan kaupunki`).
@@ -767,6 +767,6 @@ verified by grep (no `O-10x`, authority or "static" text left except the seed-en
 Reading document bodies back, deleting or editing store records, a separate database or REST
 service, contact details in handoff cases, authentication or identification of officials (the
 logged-in WXO user is simply assumed to be an official), reading `wxo_user_name` or
-`wxo_email_id` from the run context, any change to `apps/citizen-chat`, changes to how entries are
+`wxo_email_id` from the run context, any change to `apps/agent-chat`, changes to how entries are
 added to `cqa_city_faq` beyond the owner line, and any edit to documentation, slides or evaluation
 files that the user has not seen first.

@@ -269,7 +269,7 @@ python -m ruff check src tests wxodemo.py
 python -m ruff check apps                        # the custom apps
 ```
 
-The tests for the apps (`tests/test_citizen_chat_*.py`) that need FastAPI skip themselves unless you also run `pip install -r apps/requirements.txt`.
+The tests for the apps (`tests/test_agent_chat_*.py`) that need FastAPI skip themselves unless you also run `pip install -r apps/requirements.txt`.
 
 ## Traffic generator
 

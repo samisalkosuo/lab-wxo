@@ -3,7 +3,7 @@
 ## Overview
 
 Create a new top-level `apps/` directory for custom applications that sit on top of the
-agents in this repo. The first app is `apps/citizen-chat`: a public-facing chat for the
+agents in this repo. The first app is `apps/agent-chat`: a public-facing chat for the
 `cqa_citizen` agent (scenario `citizen-qa`, see `agents/citizen-qa/agent.yaml`,
 `scenarios/citizen-qa/scenario.yaml`).
 
@@ -79,13 +79,13 @@ flowchart LR
     `env.cfg` or environment, own `requirements.txt`).
   - `apps/requirements.txt` lists FastAPI and uvicorn (pinned; check with
     `check_package_vulnerabilities`).
-  - `apps/citizen-chat/` exists with a server package that loads config (env vars override
+  - `apps/agent-chat/` exists with a server package that loads config (env vars override
     `env.cfg`), obtains and refreshes a bearer token, and resolves the agent name to an ID at
     startup, failing with an actionable message if missing.
   - The server refuses to start on any host other than loopback.
 - **Todo list:**
   1. Create `apps/README.md` and `apps/requirements.txt`.
-  2. Create the `apps/citizen-chat` skeleton (server package, `README.md`, static web folder).
+  2. Create the `apps/agent-chat` skeleton (server package, `README.md`, static web folder).
   3. Implement config loading: call `load_config`, then overlay environment variables; add the
      app-specific settings (agent name default `cqa_citizen`, port, max message length, rate
      limit values) as env vars with documented defaults.
@@ -93,7 +93,7 @@ flowchart LR
      `src/wxodemo/chats.py` where it fits; add token expiry refresh because the server is
      long-running.
   5. Implement agent-name-to-ID resolution via the agent catalog call.
-  6. Add an entry point (for example `python -m` from `apps/citizen-chat`) that runs uvicorn
+  6. Add an entry point (for example `python -m` from `apps/agent-chat`) that runs uvicorn
      bound to `127.0.0.1`.
   7. Make sure `src` is importable by the app (path handling documented in the app README) and
      that nothing prints or logs the API key or token.
@@ -105,13 +105,13 @@ flowchart LR
 - **Context for the next sub-task (as built):**
   - **Files:** `apps/README.md`, `apps/requirements.txt` (`fastapi==0.165.0`, `uvicorn==0.55.0`,
     both checked with `check_package_vulnerabilities`: no known vulnerabilities),
-    `apps/citizen-chat/README.md`, `apps/citizen-chat/web/.gitkeep` (placeholder, delete when
+    `apps/agent-chat/README.md`, `apps/agent-chat/web/.gitkeep` (placeholder, delete when
     real files arrive).
-  - **Package** `apps/citizen-chat/citizen_chat/` (run from `apps/citizen-chat` with
-    `python -m citizen_chat`; exit code 2 for config / startup problems):
+  - **Package** `apps/agent-chat/agent_chat/` (run from `apps/agent-chat` with
+    `python -m agent_chat`; exit code 2 for config / startup problems):
     - `__init__.py` calls `_bootstrap.ensure_src_on_path()`, which puts the repo `src/` first on
       `sys.path` so `import wxodemo` is the package and not the root `wxodemo.py` script.
-      Always import `citizen_chat` before `wxodemo`.
+      Always import `agent_chat` before `wxodemo`.
     - `settings.py`: `Settings` (frozen dataclass; fields `wxo: Config`, `agent_name`, `host`,
       `port`, `max_message_chars`, `rate_limit_messages`, `rate_limit_window_seconds`; custom
       `__repr__` that hides the API key), `load_settings(env=None, env_cfg=None)`,
@@ -134,10 +134,10 @@ flowchart LR
       No routes yet. `web/` is not mounted yet.
   - **Environment variables:** credentials `WXO_API_KEY`, `WXO_URL`, `WXO_ENV_NAME`,
     `WXO_ENV_TYPE` (env overrides `env.cfg`; `env.cfg` not needed when the three required keys are
-    all in the environment). App settings with defaults: `CITIZEN_CHAT_AGENT=cqa_citizen`,
-    `CITIZEN_CHAT_HOST=127.0.0.1` (non-loopback is rejected), `CITIZEN_CHAT_PORT=8080`,
-    `CITIZEN_CHAT_MAX_MESSAGE_CHARS=1000`, `CITIZEN_CHAT_RATE_LIMIT_MESSAGES=10`,
-    `CITIZEN_CHAT_RATE_LIMIT_WINDOW_SECONDS=60`. Integer values are range-checked.
+    all in the environment). App settings with defaults: `agent_chat_AGENT=cqa_citizen`,
+    `agent_chat_HOST=127.0.0.1` (non-loopback is rejected), `agent_chat_PORT=8080`,
+    `agent_chat_MAX_MESSAGE_CHARS=1000`, `agent_chat_RATE_LIMIT_MESSAGES=10`,
+    `agent_chat_RATE_LIMIT_WINDOW_SECONDS=60`. Integer values are range-checked.
   - **Secrets:** the API key is registered with `wxodemo.logging_setup.register_secret`;
     `get_token` registers tokens. The app does not set up file logging (`setup_logging` is not
     called); `get_logger()` output at DEBUG only. Sub-task 2 should log upstream errors through
@@ -145,13 +145,13 @@ flowchart LR
     `local/`).
   - **Verification done:** `python -m ruff check apps` and `ruff format --check apps` pass;
     `python -m pytest -q` still passes (458). Smoke-checked offline: env overlay and missing
-    `env.cfg`, loopback rejection (`CITIZEN_CHAT_HOST=0.0.0.0` exits 2), token refresh, agent
+    `env.cfg`, loopback rejection (`agent_chat_HOST=0.0.0.0` exits 2), token refresh, agent
     resolution found / not found, `create_app` with FastAPI 0.165.0. **Not verified:** a live run
     against a real instance (token exchange and `GET /v1/orchestrate/agents`); the user has to
     report that. FastAPI is not in the user's venv yet (installed only into a temp folder for the
     smoke check); install with `python -m pip install -r apps/requirements.txt`.
   - **Note for sub-task 4:** `apps/` is not yet on ruff `src` or pytest `pythonpath` in
-    `pyproject.toml`; tests need `apps/citizen-chat` on the path.
+    `pyproject.toml`; tests need `apps/agent-chat` on the path.
 
 ## Sub-task 2: Chat API with SSE streaming
 
@@ -193,13 +193,13 @@ flowchart LR
         - `event: delta\ndata: {"text": "..."}\n\n`
         - `event: done\ndata: {"session_id": "..."}\n\n`
         - `event: error\ndata: {"message": "..."}\n\n` (generic error message; upstream details logged securely).
-    - Static file mount: `apps/citizen-chat/web/` served at `/` (`index.html` placeholder working).
+    - Static file mount: `apps/agent-chat/web/` served at `/` (`index.html` placeholder working).
   - **Modules Added / Updated:**
-    - `citizen_chat.stream`: `ChatStreamParser(session_id)` handles live streaming formats (raw JSON intermediate lines, `data: ` prefixed lines, `choices[0].delta.content` deltas, `choices[0].message.content` / `data.message.content` completions, form fallback text, `data: [DONE]`, thread ID extraction), `format_sse(event, data)`, `iter_orchestrate_stream(...)`, `OrchestrateStreamError`.
-    - `citizen_chat.session`: `SessionStore` (thread-safe in-memory `session_id -> thread_id` map, sliding window rate limiter with `Retry-After` calculation).
-    - `citizen_chat.server`: `create_app` configured with all routes, session store, error handlers, and static web mount.
-    - `apps/citizen-chat/scripts/probe_chat.py`: probe script for testing live chat completions endpoints.
-    - `apps/citizen-chat/scripts/smoke_check.py`: offline smoke script (folded into `tests/test_citizen_chat_*.py` and deleted in sub-task 4).
+    - `agent_chat.stream`: `ChatStreamParser(session_id)` handles live streaming formats (raw JSON intermediate lines, `data: ` prefixed lines, `choices[0].delta.content` deltas, `choices[0].message.content` / `data.message.content` completions, form fallback text, `data: [DONE]`, thread ID extraction), `format_sse(event, data)`, `iter_orchestrate_stream(...)`, `OrchestrateStreamError`.
+    - `agent_chat.session`: `SessionStore` (thread-safe in-memory `session_id -> thread_id` map, sliding window rate limiter with `Retry-After` calculation).
+    - `agent_chat.server`: `create_app` configured with all routes, session store, error handlers, and static web mount.
+    - `apps/agent-chat/scripts/probe_chat.py`: probe script for testing live chat completions endpoints.
+    - `apps/agent-chat/scripts/smoke_check.py`: offline smoke script (folded into `tests/test_agent_chat_*.py` and deleted in sub-task 4).
   - **Verification:**
     - Live probe executed against `cqa_citizen` agent on 2026-12-02, confirming streaming format, thread continuation via `X-IBM-THREAD-ID`, and handoff form behavior.
     - Offline smoke script passing at the time (replaced by the pytest tests of sub-task 4).
@@ -210,7 +210,7 @@ flowchart LR
 
 - **Intent:** A clean, accessible citizen chat in Carbon, served as plain static files.
 - **Expected outcomes:**
-  - `index.html`, one JS module and one CSS file under `apps/citizen-chat/web/`, loading Carbon
+  - `index.html`, one JS module and one CSS file under `apps/agent-chat/web/`, loading Carbon
     Web Components, Carbon styles and IBM Plex from a CDN.
   - Welcome message, message list (user vs agent bubbles), input with length counter, send
     button, "New conversation" action, typing indicator, streamed rendering of the answer, and
@@ -235,9 +235,9 @@ flowchart LR
 
 - **Context for the next sub-task (as built):**
   - **Files Built / Updated:**
-    - `apps/citizen-chat/web/index.html`: Carbon Web Components shell (`cds-button`, `cds-textarea`, `cds-notification`, `cds-inline-loading`, `cds-ui-shell`, `cds-tag`), IBM Plex Sans font from IBM CDN (`https://1.www.s81c.com/common/carbon/plex/sans.css`), Carbon styles (`https://cdn.jsdelivr.net/npm/@carbon/styles@1.65.0/css/styles.min.css`), Carbon Web Components (pinned v2.24.0 on `https://1.www.s81c.com/common/carbon/web-components/version/v2.24.0/`), CSP meta tag, accessible markup and ARIA live regions.
-    - `apps/citizen-chat/web/styles.css`: CSS custom properties token mapping (`--cds-*`), light and dark mode support via `prefers-color-scheme`, message bubble styles (user vs assistant), responsive layout, scroll handling, accessible focus states.
-    - `apps/citizen-chat/web/app.js`: Plain JS module without build step. Features:
+    - `apps/agent-chat/web/index.html`: Carbon Web Components shell (`cds-button`, `cds-textarea`, `cds-notification`, `cds-inline-loading`, `cds-ui-shell`, `cds-tag`), IBM Plex Sans font from IBM CDN (`https://1.www.s81c.com/common/carbon/plex/sans.css`), Carbon styles (`https://cdn.jsdelivr.net/npm/@carbon/styles@1.65.0/css/styles.min.css`), Carbon Web Components (pinned v2.24.0 on `https://1.www.s81c.com/common/carbon/web-components/version/v2.24.0/`), CSP meta tag, accessible markup and ARIA live regions.
+    - `apps/agent-chat/web/styles.css`: CSS custom properties token mapping (`--cds-*`), light and dark mode support via `prefers-color-scheme`, message bubble styles (user vs assistant), responsive layout, scroll handling, accessible focus states.
+    - `apps/agent-chat/web/app.js`: Plain JS module without build step. Features:
       - Opaque session ID management (`sessionStorage`, `crypto.randomUUID()` fallback).
       - `GET /api/config` loader for client character length counter.
       - Theme detection and dynamic switching matching `prefers-color-scheme`.
@@ -246,9 +246,9 @@ flowchart LR
       - 429 Rate limit display with countdown timer and input lock.
       - (Superseded by the revision below: no longer calls `POST /api/session/reset`.)
       - Accessible announcements via `#a11y-announcer`.
-    - `apps/citizen-chat/citizen_chat/server.py`: Added non-sensitive `GET /api/config` returning `{"max_message_chars": settings.max_message_chars}`.
-    - `apps/citizen-chat/scripts/smoke_check.py`: Updated to verify `GET /api/config` and static assets (deleted in sub-task 4, checks now in pytest).
-    - Deleted placeholder `apps/citizen-chat/web/.gitkeep`.
+    - `apps/agent-chat/agent_chat/server.py`: Added non-sensitive `GET /api/config` returning `{"max_message_chars": settings.max_message_chars}`.
+    - `apps/agent-chat/scripts/smoke_check.py`: Updated to verify `GET /api/config` and static assets (deleted in sub-task 4, checks now in pytest).
+    - Deleted placeholder `apps/agent-chat/web/.gitkeep`.
   - **Revision after the user's first browser check (2026-12-02):**
     - Bug: the typing spinner showed while idle (`.typing-container { display: flex }` overrode
       the `hidden` attribute). Fixed with a global `[hidden] { display: none !important; }`.
@@ -257,7 +257,7 @@ flowchart LR
       server session: its client-generated id is sent as `session_id`, so the server keeps one
       Orchestrate thread per conversation and switching back continues the same thread.
     - **Browser-tab-only history:** conversations (id, title from the first message, messages,
-      timestamps) are kept in `sessionStorage` under `citizen_chat_state_v1`. Nothing is
+      timestamps) are kept in `sessionStorage` under `agent_chat_state_v1`. Nothing is
       persisted server-side; the server's `session_id -> thread_id` map is in memory only and
       is lost on restart (after a restart an old conversation still shows its messages but the
       agent starts a new thread, so it has no memory of earlier turns).
@@ -267,7 +267,7 @@ flowchart LR
     - `POST /api/session/reset` still exists on the server but the UI no longer calls it.
     - Narrow screens (<= 671px): the history list sits above the chat.
     - Offline checks after the revision: `node --check app.js`, smoke check (storage key
-      assertion updated to `citizen_chat_state_v1`), ruff, pytest (458). Not checked in a
+      assertion updated to `agent_chat_state_v1`), ruff, pytest (458). Not checked in a
       browser by Bob.
   - **Endpoints Used by Web UI:**
     - `GET /api/config`: returns `{ "max_message_chars": int }`
@@ -282,13 +282,13 @@ flowchart LR
 
 - **Intent:** Keep the repo's "no network, no login" test rule and document the app.
 - **Expected outcomes:**
-  - Offline pytest tests (`tests/test_citizen_chat_*.py`) for config overlay (env overrides
+  - Offline pytest tests (`tests/test_agent_chat_*.py`) for config overlay (env overrides
     `env.cfg`), loopback-only enforcement, input validation, rate limiter, thread store, SSE
     parsing and error mapping, with the Orchestrate client mocked. Tests skip cleanly if
     FastAPI is not installed (root `requirements.txt` does not include it).
   - `pyproject.toml` `pythonpath` extended only as far as needed so tests can import the app.
   - Ruff passes on the new code; `python -m pytest -q` passes.
-  - `apps/citizen-chat/README.md` (install with `apps/requirements.txt`, configure, run, open
+  - `apps/agent-chat/README.md` (install with `apps/requirements.txt`, configure, run, open
     `http://127.0.0.1:<port>`, safeguards and known limits) and a short "apps" entry in the
     top-level `README.md` ("Where things live").
 - **Todo list:**
@@ -306,35 +306,35 @@ flowchart LR
 - **As built (2026-12-02):**
   - **Tests** (all in `tests/`, no network, no login, no `env.cfg`; `env` and `env_cfg` are always
     passed explicitly):
-    - `test_citizen_chat_settings.py`: env overlay over a temp `env.cfg`, `env.cfg` not needed when
+    - `test_agent_chat_settings.py`: env overlay over a temp `env.cfg`, `env.cfg` not needed when
       the three required keys are in the environment, placeholders and blank values, defaults,
       overrides, range checks, `repr` hides the API key, loopback-only (accepted and refused hosts).
-    - `test_citizen_chat_session.py`: thread map, sliding-window limiter, `Retry-After`, per-session
+    - `test_agent_chat_session.py`: thread map, sliding-window limiter, `Retry-After`, per-session
       limits, injected clock, a concurrency check, `clear()`.
-    - `test_citizen_chat_stream.py`: raw JSON lines, `data: ` lines, `[DONE]`, deltas, completed
+    - `test_agent_chat_stream.py`: raw JSON lines, `data: ` lines, `[DONE]`, deltas, completed
       fallback (no duplicate after deltas), thread id extraction, form fallback text, error mapping
       (generic message, no upstream body or token), request building (fixed agent URL,
       `X-IBM-THREAD-ID`).
-    - `test_citizen_chat_orchestrate.py`: `token_expiry`, `TokenProvider` cache / refresh margin /
+    - `test_agent_chat_orchestrate.py`: `token_expiry`, `TokenProvider` cache / refresh margin /
       `invalidate` / failed exchange not cached, `OrchestrateClient`, `resolve_agent_id` found and
       not found, empty catalog, catalog failure hides upstream details.
-    - `test_citizen_chat_endpoints.py`: `TestClient` with a mocked Orchestrate client and stream;
+    - `test_agent_chat_endpoints.py`: `TestClient` with a mocked Orchestrate client and stream;
       `GET /health`, `/api/health`, `/api/config`, docs disabled, `POST /api/chat` success, thread
       continuation, 400 cases, 429 with `Retry-After`, generic SSE error events, client cannot pick
-      the agent, `POST /api/session/reset`, static files (including `citizen_chat_state_v1` and no
+      the agent, `POST /api/session/reset`, static files (including `agent_chat_state_v1` and no
       `localStorage` in `app.js`).
     - `tests/helpers.py` gained `parse_sse(text)`.
     - The endpoint module uses `pytest.importorskip` for `fastapi` and `httpx`; verified that with
       both blocked the other four files give 87 passed and the endpoint file skips cleanly.
-  - **Config:** `pyproject.toml` pytest `pythonpath` and ruff `src` now include `apps/citizen-chat`.
+  - **Config:** `pyproject.toml` pytest `pythonpath` and ruff `src` now include `apps/agent-chat`.
     `apps/requirements.txt` gained `httpx==0.28.1`, marked test-only (checked with
     `check_package_vulnerabilities`: no known vulnerabilities).
   - **Code fix found while writing the tests:** `SessionStore.clear()` was broken
     (`self._threads.clear(...)` with an argument) and now clears both dicts.
-  - **Removed:** `apps/citizen-chat/scripts/smoke_check.py` (its checks are now in pytest; no doc
+  - **Removed:** `apps/agent-chat/scripts/smoke_check.py` (its checks are now in pytest; no doc
     referenced it). `scripts/probe_chat.py` is kept and listed in the app README; its import order
     was fixed by `ruff --fix`.
-  - **Docs:** `apps/citizen-chat/README.md` rewritten (install, configure, run, UI features,
+  - **Docs:** `apps/agent-chat/README.md` rewritten (install, configure, run, UI features,
     tab-only history, safeguards, known limits, API, tests, layout); `apps/README.md` (tests
     convention, httpx note, scripts folder); top-level `README.md` ("Where things live" and "Repo
     tests").
@@ -342,13 +342,13 @@ flowchart LR
     `ruff format --check` clean on `apps` and the five new test files. `ruff check src tests
     wxodemo.py` still reports 69 older findings in files this task did not touch.
   - **Final file list:**
-    - New: `tests/test_citizen_chat_settings.py`, `tests/test_citizen_chat_session.py`,
-      `tests/test_citizen_chat_stream.py`, `tests/test_citizen_chat_orchestrate.py`,
-      `tests/test_citizen_chat_endpoints.py`
+    - New: `tests/test_agent_chat_settings.py`, `tests/test_agent_chat_session.py`,
+      `tests/test_agent_chat_stream.py`, `tests/test_agent_chat_orchestrate.py`,
+      `tests/test_agent_chat_endpoints.py`
     - Changed: `pyproject.toml`, `tests/helpers.py`, `apps/requirements.txt`, `apps/README.md`,
-      `apps/citizen-chat/README.md`, `apps/citizen-chat/citizen_chat/session.py` (`clear()` fix),
-      `apps/citizen-chat/scripts/probe_chat.py` (import order), `README.md`
-    - Deleted: `apps/citizen-chat/scripts/smoke_check.py`
+      `apps/agent-chat/README.md`, `apps/agent-chat/agent_chat/session.py` (`clear()` fix),
+      `apps/agent-chat/scripts/probe_chat.py` (import order), `README.md`
+    - Deleted: `apps/agent-chat/scripts/smoke_check.py`
   - **Not done / pending the user:** a live end-to-end run against a real instance (token
     exchange, `GET /v1/orchestrate/agents`, a chat in the browser).
   - **Untracked file to watch:** `probe_chat.txt` in the repo root is untracked and not

@@ -2,7 +2,7 @@
 
 import threading
 
-from citizen_chat.session import SessionStore
+from agent_chat.session import SessionStore
 
 
 def test_thread_map_set_get_and_reset():

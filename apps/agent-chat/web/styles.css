@@ -1,4 +1,4 @@
-/* Carbon Design System - Citizen QA Chat Application Styles */
+/* Carbon Design System - Agent Chat Application Styles */
 
 :root {
   --chat-max-width: 840px;
@@ -193,7 +193,20 @@ html.i18n-loading body {
   visibility: hidden;
 }
 
-/* Language dropdown (upper right of the header), native select styled like Carbon */
+/* Agent and language dropdowns (upper right of the header), side by side */
+.header-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+}
+
+.language-select.agent-select {
+  min-width: 200px;
+  max-width: 320px;
+}
+
+/* Language dropdown, native select styled like Carbon */
 .header-language {
   position: relative;
   flex: 0 0 auto;
@@ -269,6 +282,11 @@ html.i18n-loading body {
   .language-select {
     min-width: 0;
     width: 104px;
+  }
+
+  .language-select.agent-select {
+    min-width: 0;
+    width: 140px;
   }
 }
 

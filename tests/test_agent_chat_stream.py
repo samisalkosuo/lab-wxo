@@ -7,7 +7,7 @@ import urllib.request
 
 import pytest
 
-from citizen_chat.stream import (
+from agent_chat.stream import (
     FORM_FALLBACK_TEXT,
     RESET_NOTICE_TEXT,
     ChatStreamParser,

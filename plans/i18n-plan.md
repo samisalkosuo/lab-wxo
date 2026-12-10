@@ -12,7 +12,7 @@ code. All existing UI text is translated into Finnish and Swedish as part of thi
   document title, time formatting, screen-reader announcements, and the language dropdown itself.
 - In (decided with the user): the three server texts a citizen can actually see are translated
   by sending stable codes instead of English text: `FORM_FALLBACK_TEXT` and `RESET_NOTICE_TEXT`
-  in `citizen_chat/stream.py`, and the generic stream error in `citizen_chat/server.py`
+  in `agent_chat/stream.py`, and the generic stream error in `agent_chat/server.py`
   (`"An error occurred while processing your request."`). The English text stays in the event
   as a fallback.
 - Out (decided with the user): the other server `detail` messages (429 "Too many requests", 400
@@ -35,9 +35,9 @@ code. All existing UI text is translated into Finnish and Swedish as part of thi
   no-JS / pre-load default.
 
 **Constraints found in the code**
-- [`tests/test_citizen_chat_endpoints.py`](../../tests/test_citizen_chat_endpoints.py) asserts that
+- [`tests/test_agent_chat_endpoints.py`](../../tests/test_agent_chat_endpoints.py) asserts that
   `/` contains `Citizen Services Assistant` and `id="chat-input"`, and that `app.js` contains
-  `citizen_chat_state_v1`, `sessionStorage`, `/api/chat`, `/api/config`, no `localStorage` and no
+  `agent_chat_state_v1`, `sessionStorage`, `/api/chat`, `/api/config`, no `localStorage` and no
   `/api/session/reset`. New files must stay inside `web/` so the static mount serves them.
 - The CSP meta tag in `index.html` has `script-src 'self'` and `connect-src 'self'`, so a local
   `i18n.js` and `fetch('/i18n/xx.properties')` are allowed with no CSP change.
@@ -111,7 +111,7 @@ isolation.
 - In `app.js`, `await window.i18n.ready` at the start of `init` before the first render, then call
   `window.i18n.onLanguageChange(() => { renderAll(); updateCharCount(); })`. Note `onLanguageChange`
   is also called once for the initial language (before `app.js` subscribes, so no callback then).
-- Language is stored in `sessionStorage` under `citizen_chat_language` (done in `i18n.js`, not in
+- Language is stored in `sessionStorage` under `agent_chat_language` (done in `i18n.js`, not in
   `app.js`). `<html lang>` and `document.title` are updated on every change.
 - The page is hidden with `html.i18n-loading body { visibility: hidden }` until the first language
   is applied (class removed in `i18n.ready`, also on failure).
@@ -128,7 +128,7 @@ isolation.
   `description` as an attribute (`data-i18n-attr="description:typing.thinking"`). Dynamically created
   elements can be translated with `i18n.applyTranslations(rootElement)`.
 - The dropdown is `#language-select` in `.header-inner`; `i18n.js` binds its `change` event itself.
-- Verified: `python -m pytest -q tests/test_citizen_chat_endpoints.py` passes (36 tests);
+- Verified: `python -m pytest -q tests/test_agent_chat_endpoints.py` passes (36 tests);
   `node --check web/i18n.js` is clean. Browser check is left for sub-task 5.
 
 ---
@@ -216,15 +216,15 @@ next to the English fallback, and let the browser render the translated text.
    `data.message`.
 4. Add keys `notice.form_fallback`, `notice.flow_reset` and `error.generic_error` to
    `en.properties`.
-5. Update existing tests that assert the old behavior: `tests/test_citizen_chat_stream.py`
+5. Update existing tests that assert the old behavior: `tests/test_agent_chat_stream.py`
    (`texts(...)` helper and the `FORM_FALLBACK_TEXT` / `RESET_NOTICE_TEXT` assertions at
-   lines 151-216) and `tests/test_citizen_chat_endpoints.py` (lines 33, 177, 193, 211, 282-306),
+   lines 151-216) and `tests/test_agent_chat_endpoints.py` (lines 33, 177, 193, 211, 282-306),
    and add cases for the `notice` event and `code` field.
 
 **Relevant context**
-- [`citizen_chat/stream.py`](citizen_chat/stream.py:21) constants, `_extract_content_text` (44),
+- [`agent_chat/stream.py`](agent_chat/stream.py:21) constants, `_extract_content_text` (44),
   `ChatStreamParser.feed_line` (105), `finish` (183), `format_sse` (38)
-- [`citizen_chat/server.py`](citizen_chat/server.py:146) streaming error handler
+- [`agent_chat/server.py`](agent_chat/server.py:146) streaming error handler
 - [`web/app.js`](web/app.js:519) SSE loop in `sendMessage`
 - Note: ordering of the form note inside agent text will change from inline to a separate event;
   verify the rendered result still reads sensibly (the note appears after the text streamed so far).
@@ -249,8 +249,8 @@ next to the English fallback, and let the browser render the translated text.
 - Keys added to **all three** files (`en`, `fi`, `sv`): `notice.form_fallback`, `notice.flow_reset`,
   `error.generic_error`. The notice values start with literal `\n\n` (`i18n.js` turns `\n` into a
   line break), same as the English constants. Key sets are identical across the three files.
-- Tests updated/added in `tests/test_citizen_chat_stream.py` and `tests/test_citizen_chat_endpoints.py`
-  (notice events, positions, `emitted_delta`, `code` on `error`). Verified: the five citizen-chat
+- Tests updated/added in `tests/test_agent_chat_stream.py` and `tests/test_agent_chat_endpoints.py`
+  (notice events, positions, `emitted_delta`, `code` on `error`). Verified: the five agent-chat
   test modules pass (134 tests) and `node --check web/app.js` is clean.
 - For sub-task 4: **fi and sv already contain every key, including the three new ones** (formal
   "Te" / "ni"), so sub-task 4 is now a review and polish pass, not a translation from scratch:
@@ -306,11 +306,11 @@ real use. Placeholder name for sub-task 5 tests: placeholders are `{name}` word 
 - The README explains the dropdown and how to edit or add a translation.
 
 **Todo list**
-1. Add tests in `tests/` (new `test_citizen_chat_i18n.py`, no network): parse the three property
+1. Add tests in `tests/` (new `test_agent_chat_i18n.py`, no network): parse the three property
    files with a small helper that mirrors the JS format and compare key sets and placeholders;
    check `/i18n.js` and `/i18n/fi.properties` are served; check `index.html` contains the language
    select.
-2. Run the existing `tests/test_citizen_chat_*.py` suite and fix any regression
+2. Run the existing `tests/test_agent_chat_*.py` suite and fix any regression
    (for example the `Citizen Services Assistant` assertion).
 3. Update [`README.md`](README.md): "What the page does" (language dropdown, choice kept in the
    tab), "Layout" (`web/i18n.js`, `web/i18n/*.properties`), "API" (new `notice` SSE event and the
@@ -321,7 +321,7 @@ real use. Placeholder name for sub-task 5 tests: placeholders are `{name}` word 
    keyboard use of the dropdown, screen reader labels.
 
 **Relevant context**
-- [`tests/test_citizen_chat_endpoints.py`](../../tests/test_citizen_chat_endpoints.py:335)
+- [`tests/test_agent_chat_endpoints.py`](../../tests/test_agent_chat_endpoints.py:335)
   static file tests and the `WEB_DIR` constant
 - [`README.md`](README.md:70) "What the page does" and "Layout"
 
@@ -332,7 +332,7 @@ real use. Placeholder name for sub-task 5 tests: placeholders are `{name}` word 
 ## Manual check checklist
 
 The following checks cannot be automated and must be verified in a real browser. Start the server
-(`python -m citizen_chat` from `apps/citizen-chat/`) and open `http://127.0.0.1:8080`.
+(`python -m agent_chat` from `apps/agent-chat/`) and open `http://127.0.0.1:8080`.
 
 - [ ] **English:** page loads, all visible text is in English. Title tab reads "Citizen Services Assistant".
 - [ ] **Finnish:** open the language dropdown and select Suomi. All static text switches to Finnish (header, sidebar, input label, placeholder, send button). Title tab reads "Kansalaispalveluiden avustaja".

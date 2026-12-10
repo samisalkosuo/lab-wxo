@@ -1,4 +1,4 @@
-"""Settings for the citizen chat app: env.cfg + environment overlay, limits, loopback only.
+"""Settings for the agent chat app: env.cfg + environment overlay, limits, loopback only.
 
 Every test passes `env` and `env_cfg` explicitly, so the real env.cfg and the real process
 environment are never read.
@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from citizen_chat.settings import (
+from agent_chat.settings import (
     DEFAULT_AGENT_NAME,
     DEFAULT_HOST,
     DEFAULT_MAX_MESSAGE_CHARS,
@@ -127,12 +127,12 @@ def test_defaults(tmp_path):
 def test_overrides_from_the_environment(tmp_path):
     env = {
         **FULL_ENV,
-        "CITIZEN_CHAT_AGENT": "other_agent",
-        "CITIZEN_CHAT_HOST": "localhost",
-        "CITIZEN_CHAT_PORT": "9090",
-        "CITIZEN_CHAT_MAX_MESSAGE_CHARS": "250",
-        "CITIZEN_CHAT_RATE_LIMIT_MESSAGES": "3",
-        "CITIZEN_CHAT_RATE_LIMIT_WINDOW_SECONDS": "30",
+        "agent_chat_AGENT": "other_agent",
+        "agent_chat_HOST": "localhost",
+        "agent_chat_PORT": "9090",
+        "agent_chat_MAX_MESSAGE_CHARS": "250",
+        "agent_chat_RATE_LIMIT_MESSAGES": "3",
+        "agent_chat_RATE_LIMIT_WINDOW_SECONDS": "30",
     }
     settings = load_settings(env, tmp_path / "none.cfg")
     assert settings.agent_name == "other_agent"
@@ -146,12 +146,12 @@ def test_overrides_from_the_environment(tmp_path):
 @pytest.mark.parametrize(
     ("name", "value"),
     [
-        ("CITIZEN_CHAT_PORT", "abc"),
-        ("CITIZEN_CHAT_PORT", "0"),
-        ("CITIZEN_CHAT_PORT", "70000"),
-        ("CITIZEN_CHAT_MAX_MESSAGE_CHARS", "0"),
-        ("CITIZEN_CHAT_RATE_LIMIT_MESSAGES", "-1"),
-        ("CITIZEN_CHAT_RATE_LIMIT_WINDOW_SECONDS", "1.5"),
+        ("agent_chat_PORT", "abc"),
+        ("agent_chat_PORT", "0"),
+        ("agent_chat_PORT", "70000"),
+        ("agent_chat_MAX_MESSAGE_CHARS", "0"),
+        ("agent_chat_RATE_LIMIT_MESSAGES", "-1"),
+        ("agent_chat_RATE_LIMIT_WINDOW_SECONDS", "1.5"),
     ],
 )
 def test_invalid_numbers_are_rejected_with_the_variable_name(tmp_path, name, value):
@@ -188,11 +188,11 @@ def test_other_hosts_are_not_loopback(host):
 @pytest.mark.parametrize("host", ["0.0.0.0", "192.168.1.10", "example.com", "::"])
 def test_load_settings_refuses_non_loopback_hosts(tmp_path, host):
     with pytest.raises(SettingsError) as err:
-        load_settings({**FULL_ENV, "CITIZEN_CHAT_HOST": host}, tmp_path / "none.cfg")
+        load_settings({**FULL_ENV, "agent_chat_HOST": host}, tmp_path / "none.cfg")
     assert "loopback" in str(err.value)
-    assert "CITIZEN_CHAT_HOST" in str(err.value)
+    assert "agent_chat_HOST" in str(err.value)
 
 
 def test_blank_host_falls_back_to_the_default(tmp_path):
-    settings = load_settings({**FULL_ENV, "CITIZEN_CHAT_HOST": "  "}, tmp_path / "none.cfg")
+    settings = load_settings({**FULL_ENV, "agent_chat_HOST": "  "}, tmp_path / "none.cfg")
     assert settings.host == "127.0.0.1"

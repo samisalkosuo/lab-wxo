@@ -22,13 +22,13 @@ where = ["src"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-# apps/citizen-chat holds the citizen_chat package (its tests live in tests/ too).
-pythonpath = ["src", "tests", "apps/citizen-chat"]
+# apps/agent-chat holds the agent_chat package (its tests live in tests/ too).
+pythonpath = ["src", "tests", "apps/agent-chat"]
 
 [tool.ruff]
 line-length = 100
 target-version = "py311"
-src = ["src", "tests", "apps/citizen-chat"]
+src = ["src", "tests", "apps/agent-chat"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]

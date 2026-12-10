@@ -1,8 +1,10 @@
-# Citizen QA chat
+# Agent chat
 
-Public-facing chat for the `cqa_citizen` agent (scenario `citizen-qa`). A small FastAPI server
-relays a citizen's message to the deployed agent and streams the answer back to a Carbon
-Design chat page that runs in the browser.
+Generic chat page for any agent of the watsonx Orchestrate instance in `env.cfg`, to demo
+external use of agents. It started as the public chat for the `cqa_citizen` agent (scenario
+`citizen-qa`), which is still the default agent. A small FastAPI server relays a user's message to
+the selected agent and streams the answer back to a Carbon Design chat page that runs in the
+browser.
 
 The app runs on **localhost only**. The server binds to `127.0.0.1` and refuses to start on any
 other host. Orchestrate credentials stay on the server and are never sent to the browser.
@@ -13,7 +15,7 @@ flowchart LR
     Server -->|SSE stream| Browser
     Server -->|API key to bearer token| IAM[IBM IAM or MCSP]
     Server -->|chat completions, thread id| WXO[watsonx Orchestrate]
-    WXO --> Agent[cqa_citizen]
+    WXO --> Agent[selected agent]
 ```
 
 ## Install
@@ -28,7 +30,7 @@ This installs FastAPI and uvicorn for the server, plus `httpx`, which is only ne
 app tests (FastAPI's `TestClient`).
 
 The server reuses `wxodemo.config` and `wxodemo.chats` from `src/`. If you installed the repo
-with `pip install -e .` nothing else is needed; otherwise `citizen_chat` adds the repo `src/`
+with `pip install -e .` nothing else is needed; otherwise `agent_chat` adds the repo `src/`
 folder to `sys.path` itself.
 
 ## Configure
@@ -42,22 +44,23 @@ the file, and when all three required values are set in the environment `env.cfg
 | `WXO_URL` | from `env.cfg` | Service instance URL |
 | `WXO_ENV_NAME` | from `env.cfg` | Environment name |
 | `WXO_ENV_TYPE` | `ibm_iam` | `ibm_iam`, or `mcsp` for AWS-hosted instances |
-| `CITIZEN_CHAT_AGENT` | `cqa_citizen` | Agent name; resolved to an ID at startup |
-| `CITIZEN_CHAT_HOST` | `127.0.0.1` | Loopback address only (`127.0.0.1`, `::1`, `localhost`) |
-| `CITIZEN_CHAT_PORT` | `8080` | Port |
-| `CITIZEN_CHAT_MAX_MESSAGE_CHARS` | `1000` | Longest accepted message |
-| `CITIZEN_CHAT_RATE_LIMIT_MESSAGES` | `10` | Messages allowed per window and session |
-| `CITIZEN_CHAT_RATE_LIMIT_WINDOW_SECONDS` | `60` | Rate limit window |
+| `agent_chat_AGENT` | `cqa_citizen` | Default agent (selected on first load); must exist at startup |
+| `agent_chat_HOST` | `127.0.0.1` | Loopback address only (`127.0.0.1`, `::1`, `localhost`) |
+| `agent_chat_PORT` | `8080` | Port |
+| `agent_chat_MAX_MESSAGE_CHARS` | `1000` | Longest accepted message |
+| `agent_chat_RATE_LIMIT_MESSAGES` | `10` | Messages allowed per window and session |
+| `agent_chat_RATE_LIMIT_WINDOW_SECONDS` | `60` | Rate limit window |
 
-The agent must be deployed first: `python wxodemo.py deploy citizen-qa`.
+The default agent must be deployed first: `python wxodemo.py deploy citizen-qa`. Any other agent
+of the instance can be chosen in the page.
 
 ## Run
 
 From this folder:
 
 ```powershell
-cd apps/citizen-chat
-python -m citizen_chat
+cd apps/agent-chat
+python -m agent_chat
 ```
 
 Then open `http://127.0.0.1:<port>` in a browser (`http://127.0.0.1:8080` with the defaults).
@@ -69,8 +72,20 @@ API key and tokens are never printed or logged.
 
 ## What the page does
 
+- An **agent dropdown** in the header, left of the language dropdown. It lists every visible
+  (not `hidden`) agent of the Orchestrate instance alphabetically by its technical name (for example `cqa_citizen`, `entity_extractor`), with the default
+  agent selected. Picking an agent starts a new conversation with that agent; nothing else is
+  needed. Opening an older conversation from History switches the dropdown back to that
+  conversation's agent. The list is cached for 60 seconds on the server, and an agent that was
+  just deployed is found when it is chosen.
+- The **title in the upper left** is the selected agent's title in the selected language
+  (`agent.title.<agent name>` in `web/i18n/*.properties`). The dropdown itself always shows the technical agent name.
+  An agent without a title key shows its Orchestrate display name, otherwise its name. To add a
+  title, add the key to all three `.properties` files.
+- The welcome message is the citizen text for `cqa_citizen` and a generic one for other agents.
 - A left sidebar with a **New conversation** button and a **History** list. Each conversation
-  keeps its own agent thread, so switching back to an earlier one continues where it stopped.
+  keeps its own agent and agent thread, so switching back to an earlier one continues where it
+  stopped.
 - Streamed answers, a typing indicator, a character counter, and visible error and rate-limit
   messages (with a countdown when the limit is hit).
 - A **language dropdown** in the header (upper right corner) lets the user pick **English**,
@@ -81,7 +96,7 @@ API key and tokens are never printed or logged.
 - Light and dark theme that follows the browser preference; keyboard and screen-reader friendly.
 - Agent text is shown as plain text (never as HTML); line breaks are kept so citations such as
   entry ID, version and effective date stay readable.
-- **History lives in the browser tab only** (`sessionStorage`, key `citizen_chat_state_v1`).
+- **History lives in the browser tab only** (`sessionStorage`, key `agent_chat_state_v1`).
   Closing the tab clears it. Nothing is stored on the server side beyond the in-memory
   conversation-to-thread map described below.
 - Carbon styles, Carbon Web Components and IBM Plex are loaded from a CDN, so the browser needs
@@ -89,22 +104,24 @@ API key and tokens are never printed or logged.
 
 ## Safeguards
 
-- **Loopback only**: any other `CITIZEN_CHAT_HOST` is rejected at startup.
-- **Input limit**: empty messages and messages over `CITIZEN_CHAT_MAX_MESSAGE_CHARS` get HTTP 400.
+- **Loopback only**: any other `agent_chat_HOST` is rejected at startup.
+- **Input limit**: empty messages and messages over `agent_chat_MAX_MESSAGE_CHARS` get HTTP 400.
 - **Rate limit per session**: a sliding window; the answer is HTTP 429 with a `Retry-After`
   header.
 - **Generic errors**: failures talking to Orchestrate reach the browser as one fixed message;
   details go only to the server log, with secrets masked. The API docs endpoints are disabled.
-- **Fixed agent**: the agent ID comes from server configuration only. The request body cannot
-  choose another agent.
+- **Agents come from the server's catalog**: the request names an agent, and the server maps
+  the name to an ID with its own catalog of the instance. Agent IDs are never sent to the browser
+  or accepted from it; an unknown name gets HTTP 400.
 
 ## Known limits
 
 - Conversation threads are held in memory. After a server restart an old conversation in the
   browser still shows its messages, but the agent starts a new thread and does not remember the
   earlier turns.
-- The agent's handoff flow (`cqa_request_handoff`) has no form, so it completes in one turn. The
-  app still cannot render or answer forms. If any flow ever pauses the thread for input (a form
+- Agents that need approval forms or other interactive steps are not supported; the chat only
+  shows text. The `cqa_citizen` handoff flow (`cqa_request_handoff`) has no form, so it completes
+  in one turn. If any flow pauses the thread for input (a form
   item, a `flow.slot.listen` event, only the "A new flow has started" notice, or the "continuing the
   flow now" reply), the app adds a short note, forgets the server-side thread and the next message
   starts a fresh thread. The agent does not remember the earlier turns of that conversation.
@@ -126,7 +143,8 @@ API key and tokens are never printed or logged.
 | :--- | :--- |
 | `GET /health`, `GET /api/health` | `{"status": "ok"}`, no configuration details |
 | `GET /api/config` | `{"max_message_chars": <int>}`, used by the character counter |
-| `POST /api/chat` | Body `{"session_id", "message"}`; answers with server-sent events `delta`, `done`, `notice`, or `error` |
+| `GET /api/agents` | `{"default": "<name>", "agents": [{"name", "display_name"}]}` sorted by name; no IDs; 503 if the catalog cannot be read |
+| `POST /api/chat` | Body `{"session_id", "message", "agent"?}` (`agent` is a name; missing means the default agent, unknown means 400); answers with server-sent events `delta`, `done`, `notice`, or `error` |
 | `POST /api/session/reset` | Body `{"session_id"}`; forgets the thread of that session |
 | `GET /` and static files | The chat page from `web/` |
 
@@ -141,13 +159,13 @@ API key and tokens are never printed or logged.
 
 ## Tests
 
-The tests are in the repo-level `tests/` folder (`tests/test_citizen_chat_*.py`) and run with the
+The tests are in the repo-level `tests/` folder (`tests/test_agent_chat_*.py`) and run with the
 rest of the suite. They use no network, no login and no `env.cfg`:
 
 ```powershell
-python -m pytest -q tests/test_citizen_chat_settings.py tests/test_citizen_chat_session.py `
-    tests/test_citizen_chat_stream.py tests/test_citizen_chat_orchestrate.py `
-    tests/test_citizen_chat_endpoints.py tests/test_citizen_chat_i18n.py
+python -m pytest -q tests/test_agent_chat_settings.py tests/test_agent_chat_session.py `
+    tests/test_agent_chat_stream.py tests/test_agent_chat_orchestrate.py `
+    tests/test_agent_chat_endpoints.py tests/test_agent_chat_i18n.py
 ```
 
 The endpoint and i18n served-file tests need FastAPI and `httpx`
@@ -157,13 +175,13 @@ other test files run without them.
 ## Layout
 
 ```text
-citizen_chat/
+agent_chat/
   settings.py      Settings, env.cfg + environment overlay, loopback check
-  orchestrate.py   TokenProvider (refreshing), OrchestrateClient, resolve_agent_id
+  orchestrate.py   TokenProvider (refreshing), OrchestrateClient, AgentCatalog, resolve_agent_id
   session.py       SessionStore: session -> thread map and sliding-window rate limiter
   stream.py        ChatStreamParser, SSE formatting, streaming call to Orchestrate
   server.py        create_app (routes, static mount), run_server, main
-  __main__.py      python -m citizen_chat
+  __main__.py      python -m agent_chat
 web/
   index.html       Chat page; English text as the no-JS / pre-load default
   styles.css       Carbon-based styles, light/dark themes, language switcher
@@ -206,5 +224,5 @@ No build step is needed; refresh the page (hard-reload to bypass the cache).
 3. Add an `<option value="<code>" lang="<code>">…</option>` inside `#language-select` in
    `index.html`.
 4. Add `language.name.<code>=<Name>` to **all** existing `.properties` files.
-5. Add a test case for the new language in `tests/test_citizen_chat_i18n.py` by adding `'<code>'`
+5. Add a test case for the new language in `tests/test_agent_chat_i18n.py` by adding `'<code>'`
    to `_LANGUAGES` (or by running the existing tests to confirm coverage).

@@ -1,7 +1,7 @@
-"""i18n consistency and static-file tests for the citizen chat app.
+"""i18n consistency and static-file tests for the agent chat app.
 
 No network, no login, no env.cfg needed.  The served-file tests use the same
-FastAPI TestClient approach as test_citizen_chat_endpoints.py and are skipped
+FastAPI TestClient approach as test_agent_chat_endpoints.py and are skipped
 when FastAPI or httpx is not installed.
 """
 
@@ -17,7 +17,7 @@ import pytest
 
 # Resolve relative to this file so the tests work from any cwd.
 _TESTS_DIR = Path(__file__).resolve().parent
-_APP_DIR = _TESTS_DIR.parent / "apps" / "citizen-chat"
+_APP_DIR = _TESTS_DIR.parent / "apps" / "agent-chat"
 _WEB_DIR = _APP_DIR / "web"
 _I18N_DIR = _WEB_DIR / "i18n"
 _LANGUAGES = ["en", "fi", "sv"]
@@ -118,6 +118,37 @@ class TestPropertyFileConsistency:
 
 
 # ---------------------------------------------------------------------------
+# Agent titles: every agent defined in this repo has a translated title
+# ---------------------------------------------------------------------------
+
+
+def _repo_agent_names() -> list[str]:
+    names = []
+    for yaml_path in sorted((_TESTS_DIR.parent / "agents").glob("*/agent.yaml")):
+        match = re.search(r"^name:\s*(\S+)\s*$", yaml_path.read_text(encoding="utf-8"), re.M)
+        if match:
+            names.append(match.group(1))
+    return names
+
+
+class TestAgentTitles:
+    def test_repo_has_agents(self):
+        assert _repo_agent_names()
+
+    @pytest.mark.parametrize("lang", _LANGUAGES)
+    def test_every_repo_agent_has_a_title_in_every_language(self, lang):
+        catalog = _parse_properties(_I18N_DIR / f"{lang}.properties")
+        missing = [n for n in _repo_agent_names() if not catalog.get(f"agent.title.{n}")]
+        assert not missing, f"{lang}.properties is missing agent.title.* for: {missing}"
+
+    def test_welcome_generic_uses_the_agent_placeholder(self):
+        for lang in _LANGUAGES:
+            catalog = _parse_properties(_I18N_DIR / f"{lang}.properties")
+            assert _placeholders(catalog["welcome.generic"]) == {"agent"}
+            assert _placeholders(catalog["announce.agent_changed"]) == {"agent"}
+
+
+# ---------------------------------------------------------------------------
 # HTML usage tests: every data-i18n / data-i18n-attr key must exist in en
 # ---------------------------------------------------------------------------
 
@@ -151,6 +182,12 @@ class TestHtmlKeyCoverage:
     def test_data_i18n_attr_keys_exist_in_en(self):
         for key in self._html_i18n_attr_keys():
             assert key in self.en, f"data-i18n-attr key '{key}' missing from en.properties"
+
+    def test_index_html_has_agent_select_before_language_select(self):
+        agent_pos = self.html.find('id="agent-select"')
+        language_pos = self.html.find('id="language-select"')
+        assert agent_pos != -1, "index.html is missing the agent select (id='agent-select')"
+        assert agent_pos < language_pos, "the agent select must be left of the language select"
 
     def test_index_html_has_language_select(self):
         assert 'id="language-select"' in self.html, (
@@ -222,9 +259,9 @@ pytest.importorskip("httpx", reason="TestClient needs httpx (see apps/requiremen
 
 from fastapi.testclient import TestClient  # noqa: E402
 
-import citizen_chat.server as server  # noqa: E402
-from citizen_chat.orchestrate import OrchestrateClient  # noqa: E402
-from citizen_chat.settings import Settings  # noqa: E402
+import agent_chat.server as server  # noqa: E402
+from agent_chat.orchestrate import AgentCatalog, OrchestrateClient  # noqa: E402
+from agent_chat.settings import Settings  # noqa: E402
 from wxodemo.config import Config  # noqa: E402
 
 
@@ -249,7 +286,7 @@ def _orchestrate():
 
 @pytest.fixture()
 def client(_settings, _orchestrate):
-    app = server.create_app(_settings, _orchestrate, "agent-123")
+    app = server.create_app(_settings, _orchestrate, AgentCatalog(_orchestrate))
     return TestClient(app)
 
 

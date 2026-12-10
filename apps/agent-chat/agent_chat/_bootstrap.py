@@ -1,8 +1,8 @@
 """Put the repo's `src/` folder on sys.path when `wxodemo` is not installed.
 
 The apps reuse `wxodemo.config` and `wxodemo.chats`. When the repo was installed with
-`pip install -e .` nothing is needed; otherwise this makes `python -m citizen_chat` work from
-`apps/citizen-chat` without any setup.
+`pip install -e .` nothing is needed; otherwise this makes `python -m agent_chat` work from
+`apps/agent-chat` without any setup.
 """
 
 from __future__ import annotations
@@ -11,7 +11,7 @@ import importlib.util
 import sys
 from pathlib import Path
 
-# citizen_chat/_bootstrap.py -> citizen_chat -> citizen-chat -> apps -> repo root
+# agent_chat/_bootstrap.py -> agent_chat -> agent-chat -> apps -> repo root
 _REPO_ROOT = Path(__file__).resolve().parents[3]
 
 

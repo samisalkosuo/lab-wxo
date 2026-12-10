@@ -1,4 +1,4 @@
-"""HTTP endpoints of the citizen chat app through FastAPI's TestClient.
+"""HTTP endpoints of the agent chat app through FastAPI's TestClient.
 
 The Orchestrate client and the upstream stream are mocked: no network, no login, no env.cfg.
 The module is skipped when FastAPI or httpx (needed by TestClient) is not installed; install
@@ -16,18 +16,26 @@ pytest.importorskip("httpx", reason="TestClient needs httpx (see apps/requiremen
 
 from fastapi.testclient import TestClient  # noqa: E402
 
-import citizen_chat.server as server  # noqa: E402
-from citizen_chat.orchestrate import OrchestrateClient  # noqa: E402
-from citizen_chat.settings import Settings  # noqa: E402
-from citizen_chat.stream import (  # noqa: E402
+import agent_chat.server as server  # noqa: E402
+from agent_chat.orchestrate import AgentCatalog, OrchestrateClient  # noqa: E402
+from agent_chat.settings import Settings  # noqa: E402
+from agent_chat.stream import (  # noqa: E402
     FORM_FALLBACK_TEXT,
     RESET_NOTICE_TEXT,
     OrchestrateStreamError,
 )
 from helpers import parse_sse  # noqa: E402
+from wxodemo.chats import ExportError  # noqa: E402
 from wxodemo.config import Config  # noqa: E402
 
 AGENT_ID = "agent-123"
+OTHER_AGENT_ID = "agent-456"
+AGENT_LIST = [
+    {"name": "rr_qa", "id": OTHER_AGENT_ID, "display_name": "RR QA"},
+    {"name": "cqa_citizen", "id": AGENT_ID, "display_name": "cqa_citizen"},
+    {"name": "Zebra", "id": "agent-z", "display_name": "Zebra"},
+    {"name": "hidden_one", "id": "agent-h", "hidden": True},
+]
 SECRET = "super-secret-upstream-detail"
 WEB_DIR = Path(server.__file__).resolve().parent.parent / "web"
 GENERIC_ERROR = {
@@ -78,12 +86,13 @@ def orchestrate():
     client = MagicMock(spec=OrchestrateClient)
     client.base_url = "https://wxo.example.com"
     client.bearer_token.return_value = "fake-token"
+    client.request_json.return_value = list(AGENT_LIST)
     return client
 
 
 @pytest.fixture
 def app(settings, orchestrate):
-    return server.create_app(settings, orchestrate, AGENT_ID)
+    return server.create_app(settings, orchestrate, AgentCatalog(orchestrate))
 
 
 @pytest.fixture
@@ -152,9 +161,56 @@ def test_chat_calls_upstream_with_the_server_side_agent_and_token(client, stream
 
 
 def test_agent_id_cannot_be_chosen_by_the_client(client, stream):
-    response = chat(client, agent_id="evil-agent", agent="cqa_maintainer")
+    response = chat(client, agent_id="evil-agent")
     assert response.status_code == 200
+    assert stream.calls[0]["agent_id"] == AGENT_ID  # unknown fields are ignored
+
+
+def test_chat_with_a_named_agent_calls_that_agent(client, stream):
+    assert chat(client, agent="rr_qa").status_code == 200
+    assert stream.calls[0]["agent_id"] == OTHER_AGENT_ID
+
+
+def test_blank_agent_means_the_default_agent(client, stream):
+    assert chat(client, agent="  ").status_code == 200
     assert stream.calls[0]["agent_id"] == AGENT_ID
+
+
+@pytest.mark.parametrize("agent", ["no_such_agent", OTHER_AGENT_ID, "hidden_one"])
+def test_unknown_agent_is_rejected(client, stream, agent):
+    response = chat(client, agent=agent)
+    assert response.status_code == 400
+    assert response.json() == {"detail": "Unknown agent."}
+    assert stream.calls == []
+
+
+def test_catalog_failure_on_chat_gives_503_without_details(client, orchestrate, stream):
+    orchestrate.request_json.side_effect = ExportError(SECRET)
+    response = chat(client)
+    assert response.status_code == 503
+    assert SECRET not in response.text
+    assert stream.calls == []
+
+
+# --- GET /api/agents ---------------------------------------------------------------------------
+
+
+def test_agents_are_sorted_alphabetically_without_ids_or_hidden_agents(client):
+    response = client.get("/api/agents")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["default"] == "cqa_citizen"
+    assert [a["name"] for a in body["agents"]] == ["cqa_citizen", "rr_qa", "Zebra"]
+    assert body["agents"][1] == {"name": "rr_qa", "display_name": "RR QA"}
+    for secret in (AGENT_ID, OTHER_AGENT_ID, "key-1234", "fake-token"):
+        assert secret not in response.text
+
+
+def test_agents_catalog_failure_gives_503_without_details(client, orchestrate):
+    orchestrate.request_json.side_effect = ExportError(SECRET)
+    response = client.get("/api/agents")
+    assert response.status_code == 503
+    assert SECRET not in response.text
 
 
 def test_second_message_in_a_session_continues_the_thread(client, stream):
@@ -357,16 +413,17 @@ def test_app_js_keeps_history_in_the_tab_only(client):
     assert response.status_code == 200
     script = response.text
     assert script == (WEB_DIR / "app.js").read_text(encoding="utf-8")
-    assert "citizen_chat_state_v1" in script
+    assert "agent_chat_state_v1" in script
     assert "sessionStorage" in script
     assert "localStorage" not in script  # nothing survives the browser tab
     assert "/api/chat" in script
     assert "/api/config" in script
+    assert "/api/agents" in script
     assert "/api/session/reset" not in script  # the UI does not use the reset endpoint
 
 
 @pytest.mark.parametrize(
-    "path", ["/no-such-file.txt", "/env.cfg", "/citizen_chat/settings.py", "/server.py"]
+    "path", ["/no-such-file.txt", "/env.cfg", "/agent_chat/settings.py", "/server.py"]
 )
 def test_only_the_web_folder_is_served(client, path):
     assert client.get(path).status_code == 404

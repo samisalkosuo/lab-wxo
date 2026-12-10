@@ -1,15 +1,16 @@
 """FastAPI application factory and the localhost-only entry point.
 
-Run from `apps/citizen-chat`:
+Run from `apps/agent-chat`:
 
-    python -m citizen_chat
+    python -m agent_chat
 
 The server binds to a loopback address only. Provides:
+- GET /api/agents (agents of the Orchestrate instance, alphabetical, plus the default agent)
 - POST /api/chat (SSE streaming with session rate limit and thread persistence)
 - POST /api/session/reset (resets thread ID for a session)
 - GET /api/config (exposes public limits such as max_message_chars)
 - GET /health and GET /api/health (reports ok status without sensitive details)
-- Static files from `apps/citizen-chat/web/`
+- Static files from `apps/agent-chat/web/`
 """
 
 from __future__ import annotations
@@ -19,14 +20,20 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI, HTTPException, Request
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from citizen_chat.orchestrate import OrchestrateClient, OrchestrateError, resolve_agent_id
-from citizen_chat.session import SessionStore
-from citizen_chat.settings import Settings, SettingsError, is_loopback_host, load_settings
-from citizen_chat.stream import ChatStreamParser, format_sse, iter_orchestrate_stream
+from agent_chat.orchestrate import (
+    AgentCatalog,
+    OrchestrateClient,
+    OrchestrateError,
+    resolve_agent_id,
+)
+from agent_chat.session import SessionStore
+from agent_chat.settings import Settings, SettingsError, is_loopback_host, load_settings
+from agent_chat.stream import ChatStreamParser, format_sse, iter_orchestrate_stream
 from wxodemo.config import UsageError
 from wxodemo.logging_setup import get_logger
 
@@ -36,6 +43,8 @@ _WEB_DIR = Path(__file__).resolve().parent.parent / "web"
 class ChatRequestBody(BaseModel):
     session_id: str = Field(..., min_length=1, max_length=128)
     message: str = Field(..., min_length=1)
+    # Agent name; must be an agent of the instance. Missing means the default agent.
+    agent: str | None = Field(default=None, max_length=256)
 
 
 class ResetRequestBody(BaseModel):
@@ -45,15 +54,16 @@ class ResetRequestBody(BaseModel):
 def create_app(
     settings: Settings,
     client: OrchestrateClient,
-    agent_id: str,
+    catalog: AgentCatalog,
     store: SessionStore | None = None,
 ) -> FastAPI:
-    """Application with settings, Orchestrate client, agent ID, and session store in `app.state`.
+    """Application with settings, client, agent catalog and session store in `app.state`.
 
-    The agent ID comes only from server configuration, never from a request.
+    A request names an agent; the server maps that name to an ID through its own catalog of the
+    instance's agents. An agent ID sent by the browser is never used.
     """
     app = FastAPI(
-        title="Citizen QA chat",
+        title="Agent chat",
         docs_url=None,
         redoc_url=None,
         openapi_url=None,
@@ -61,7 +71,7 @@ def create_app(
     session_store = store or SessionStore()
     app.state.settings = settings
     app.state.client = client
-    app.state.agent_id = agent_id
+    app.state.catalog = catalog
     app.state.store = session_store
 
     @app.get("/health")
@@ -74,6 +84,21 @@ def create_app(
     async def config() -> dict[str, int]:
         """Public configuration endpoint: exposes non-sensitive limits (e.g. max_message_chars)."""
         return {"max_message_chars": settings.max_message_chars}
+
+    @app.get("/api/agents")
+    async def agents() -> Any:
+        """Agents of the instance, sorted by name, and the default agent. No IDs are exposed."""
+        try:
+            items = await run_in_threadpool(catalog.agents)
+        except OrchestrateError as exc:
+            get_logger().error("Agent list unavailable: %s", exc)
+            return JSONResponse(status_code=503, content={"detail": "Agent list unavailable."})
+        return {
+            "default": settings.agent_name,
+            "agents": [
+                {"name": item.name, "display_name": item.display_name} for item in items
+            ],
+        }
 
     @app.post("/api/session/reset")
     async def reset_session(body: ResetRequestBody) -> dict[str, str]:
@@ -104,6 +129,15 @@ def create_app(
                 ),
             )
 
+        agent_name = (body.agent or "").strip() or settings.agent_name
+        try:
+            agent = await run_in_threadpool(catalog.resolve, agent_name)
+        except OrchestrateError as exc:
+            get_logger().error("Agent lookup failed: %s", exc)
+            return JSONResponse(status_code=503, content={"detail": "Agent list unavailable."})
+        if agent is None:
+            raise HTTPException(status_code=400, detail="Unknown agent.")
+
         # Rate limit check
         allowed, retry_after = session_store.check_rate_limit(
             session_id,
@@ -124,7 +158,7 @@ def create_app(
             try:
                 for line in iter_orchestrate_stream(
                     base_url=client.base_url,
-                    agent_id=agent_id,
+                    agent_id=agent.id,
                     token=client.bearer_token(),
                     message=message,
                     thread_id=thread_id,
@@ -171,16 +205,16 @@ def create_app(
 
 
 def run_server(settings: Settings) -> None:
-    """Resolve the agent, then serve on the configured loopback host and port."""
+    """Check that the default agent exists, then serve on the configured loopback host and port."""
     import uvicorn
 
     if not is_loopback_host(settings.host):  # defence in depth; load_settings checks it too
         raise SettingsError(f"Refusing to bind to non-loopback host '{settings.host}'.")
 
     client = OrchestrateClient(settings.wxo)
-    agent_id = resolve_agent_id(client, settings.agent_name)
-    app = create_app(settings, client, agent_id)
-    print(f"Citizen QA chat: agent '{settings.agent_name}' resolved.")
+    resolve_agent_id(client, settings.agent_name)  # fail fast with an actionable message
+    app = create_app(settings, client, AgentCatalog(client))
+    print(f"Agent chat: default agent '{settings.agent_name}' resolved.")
     print(f"Listening on http://{settings.host}:{settings.port} (localhost only). Ctrl+C stops.")
     uvicorn.run(app, host=settings.host, port=settings.port, log_level="warning")
 

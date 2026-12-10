@@ -1,4 +1,4 @@
-"""Settings for the Citizen QA chat server: env.cfg overlaid with environment variables.
+"""Settings for the agent chat server: env.cfg overlaid with environment variables.
 
 Orchestrate credentials: `wxodemo.config.load_config` reads env.cfg; real environment variables
 (WXO_API_KEY, WXO_URL, WXO_ENV_NAME, WXO_ENV_TYPE) override the file values. When the four
@@ -6,12 +6,12 @@ values all come from the environment, env.cfg is not needed.
 
 App settings (all optional, read from the environment only):
 
-    CITIZEN_CHAT_AGENT                       agent name, default cqa_citizen
-    CITIZEN_CHAT_HOST                        loopback address to bind, default 127.0.0.1
-    CITIZEN_CHAT_PORT                        default 8080
-    CITIZEN_CHAT_MAX_MESSAGE_CHARS           default 1000
-    CITIZEN_CHAT_RATE_LIMIT_MESSAGES         messages allowed per window, default 10
-    CITIZEN_CHAT_RATE_LIMIT_WINDOW_SECONDS   default 60
+    agent_chat_AGENT                       agent name, default cqa_citizen
+    agent_chat_HOST                        loopback address to bind, default 127.0.0.1
+    agent_chat_PORT                        default 8080
+    agent_chat_MAX_MESSAGE_CHARS           default 1000
+    agent_chat_RATE_LIMIT_MESSAGES         messages allowed per window, default 10
+    agent_chat_RATE_LIMIT_WINDOW_SECONDS   default 60
 """
 
 from __future__ import annotations
@@ -42,12 +42,12 @@ DEFAULT_MAX_MESSAGE_CHARS = 1000
 DEFAULT_RATE_LIMIT_MESSAGES = 10
 DEFAULT_RATE_LIMIT_WINDOW_SECONDS = 60
 
-ENV_AGENT = "CITIZEN_CHAT_AGENT"
-ENV_HOST = "CITIZEN_CHAT_HOST"
-ENV_PORT = "CITIZEN_CHAT_PORT"
-ENV_MAX_MESSAGE_CHARS = "CITIZEN_CHAT_MAX_MESSAGE_CHARS"
-ENV_RATE_LIMIT_MESSAGES = "CITIZEN_CHAT_RATE_LIMIT_MESSAGES"
-ENV_RATE_LIMIT_WINDOW_SECONDS = "CITIZEN_CHAT_RATE_LIMIT_WINDOW_SECONDS"
+ENV_AGENT = "agent_chat_AGENT"
+ENV_HOST = "agent_chat_HOST"
+ENV_PORT = "agent_chat_PORT"
+ENV_MAX_MESSAGE_CHARS = "agent_chat_MAX_MESSAGE_CHARS"
+ENV_RATE_LIMIT_MESSAGES = "agent_chat_RATE_LIMIT_MESSAGES"
+ENV_RATE_LIMIT_WINDOW_SECONDS = "agent_chat_RATE_LIMIT_WINDOW_SECONDS"
 
 _WXO_KEYS = (*REQUIRED_KEYS, "WXO_ENV_TYPE")
 

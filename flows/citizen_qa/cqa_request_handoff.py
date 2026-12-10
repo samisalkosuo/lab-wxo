@@ -9,7 +9,7 @@ Flow name (tool name visible to agents): cqa_request_handoff
 Behaviour: the flow has NO user form. The citizen's request (or their "yes" to the agent's offer)
 is the confirmation, so the flow runs straight through: it calls the mock tool and returns a case
 number. In this demo nothing is delivered to a person. There is deliberately no form: a form pauses
-the chat thread until it is answered, and chat UIs that cannot render forms (the apps/citizen-chat
+the chat thread until it is answered, and chat UIs that cannot render forms (the apps/agent-chat
 web app) would be left stuck on "A new flow has started...".
 
 Import prerequisites:
