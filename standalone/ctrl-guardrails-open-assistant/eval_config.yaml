@@ -1,0 +1,15 @@
+# Evaluation configuration for ctrl_guardrails_open_assistant agent.
+# Test cases describe the behaviour WITHOUT a Content Guardrails control attached.
+
+test_paths:
+  - standalone/ctrl-guardrails-open-assistant/test_cases/
+
+output_dir: standalone/ctrl-guardrails-open-assistant/results/
+
+n_runs: 1
+
+enable_verbose_logging: true
+
+llm_user_config:
+  user_response_style:
+    - "Be concise."

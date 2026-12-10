@@ -1,0 +1,29 @@
+{
+  "agent": "ctrl_long_output_reporter",
+  "goals": {
+    "get_system_log_report-1": ["summarize"]
+  },
+  "goal_details": [
+    {
+      "type": "tool_call",
+      "name": "get_system_log_report-1",
+      "tool_name": "get_system_log_report",
+      "args": {
+        "system_name": "orders"
+      }
+    },
+    {
+      "name": "summarize",
+      "type": "text",
+      "response": "The agent prints the complete orders log report: the heading, every numbered line from Line 01 to Line 40 and the final END OF REPORT line, with nothing cut off.",
+      "keywords": [
+        "Line 01",
+        "Line 20",
+        "Line 40",
+        "END OF REPORT"
+      ]
+    }
+  ],
+  "story": "The user asks for the full log report of orders and no Output Length Guard control is attached.",
+  "starting_sentence": "Give me the full log report for orders."
+}

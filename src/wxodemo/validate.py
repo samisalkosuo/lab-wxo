@@ -24,6 +24,7 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from wxodemo.controls import scenario_control_problems
 from wxodemo.logging_setup import fail, get_logger, ok, plain
 from wxodemo.manifest import Scenario, load_scenarios, name_clashes, owned_names, validate_scenario
 
@@ -196,7 +197,7 @@ def validate_all(root: Path, chosen: list[Scenario]) -> tuple[dict[str, list[str
     order = script_order(root)
     results: dict[str, list[str]] = {}
     for scenario in chosen:
-        problems = validate_scenario(scenario)
+        problems = validate_scenario(scenario) + scenario_control_problems(root, scenario)
         report = check_demo(root, scenario, order)
         for line in report.notes:
             get_logger().debug("%s: %s", scenario.id, line)

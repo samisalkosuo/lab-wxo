@@ -1,0 +1,32 @@
+# Content Guardrails control for ctrl_controls_showcase (scenario controls-showcase, scene 4).
+#
+# Same config as controls/ctl_guardrails_ctrl_guardrails_open_assistant.yaml.
+# Hooks: agent_pre_invoke screens the user's message before the model answers,
+#        agent_post_invoke screens the agent's reply.
+# Without this control the model refuses unsafe example prompts itself with
+# "I'm sorry, but I can't help with that." (observed on the standalone guardrails agent).
+# With it, the platform is expected to block the message and reply with the block_message below.
+# Import: orchestrate controls import -f controls/controls-showcase/ctl_guardrails_ctrl_controls_showcase.yaml
+# Seen on a live run on techzone1 (user report, scene 4): the jailbreak prompt got the block message below. See plans/controls-showcase-plan.md.
+spec_version: v1
+kind: control
+control:
+  artifact_name: Content Guardrails
+  name: ctl_guardrails_ctrl_controls_showcase
+  display_name: Demo Content Guardrails (controls showcase)
+  description: Blocks jailbreak, abusive and unsafe content for ctrl_controls_showcase.
+  hooks:
+    - agent_pre_invoke
+    - agent_post_invoke
+  priority: 100
+  config:
+    enabled:
+      jailbreak: true
+      hap: true
+      harm: true
+      violence: true
+      sexual_content: true
+      social_bias: true
+    block_message: "Content blocked by the demo guardrails control."
+  agent_names:
+    - ctrl_controls_showcase

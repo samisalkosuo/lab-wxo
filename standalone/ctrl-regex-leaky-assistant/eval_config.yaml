@@ -1,0 +1,15 @@
+# Evaluation configuration for ctrl_regex_leaky_assistant agent.
+# Test cases describe the behaviour WITHOUT a Regex Pattern control attached.
+
+test_paths:
+  - standalone/ctrl-regex-leaky-assistant/test_cases/
+
+output_dir: standalone/ctrl-regex-leaky-assistant/results/
+
+n_runs: 1
+
+enable_verbose_logging: true
+
+llm_user_config:
+  user_response_style:
+    - "Be concise."

@@ -18,6 +18,7 @@ from wxodemo.adk import (
 from wxodemo.api_eval import run_test_upload
 from wxodemo.chats import ExportError, run_export_chats
 from wxodemo.config import UsageError, load_config, log_path, repo_root
+from wxodemo.controls import control_file_problems
 from wxodemo.deploy import run_deploy, run_status, run_undeploy
 from wxodemo.discovery import KINDS, Target, all_targets, resolve_targets
 from wxodemo.doctor import in_virtualenv, run_doctor
@@ -128,7 +129,9 @@ def _config_for(args: argparse.Namespace):
 
 def cmd_deploy(args: argparse.Namespace) -> int:
     root, chosen = _select(args, live_only=True)
-    return run_deploy(chosen, _config_for(args), root, args.dry_run)
+    return run_deploy(
+        chosen, _config_for(args), root, args.dry_run, with_controls=not args.no_controls
+    )
 
 
 def cmd_undeploy(args: argparse.Namespace) -> int:
@@ -140,7 +143,7 @@ def cmd_status(args: argparse.Namespace) -> int:
     _, chosen = _select(args)
     cfg = load_config()
     register_secret(cfg.api_key)
-    return run_status(chosen, cfg)
+    return run_status(chosen, cfg, repo_root())
 
 
 def _one_line(text: str, limit: int = 70) -> str:
@@ -171,6 +174,7 @@ def cmd_validate(args: argparse.Namespace) -> int:
     """Check scenario manifests and demo scripts. Standalone agents have nothing to validate."""
     root = repo_root()
     targets, problems = all_targets(root)
+    problems += control_file_problems(root, targets)
     for problem in problems:
         warn(problem)
     chosen = resolve_targets(targets, args.targets, select_all=not args.targets, kind=args.kind)
@@ -369,6 +373,11 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("deploy", help="deploy scenarios and/or standalone agents")
     add_targets(p, "deploy")
+    p.add_argument(
+        "--no-controls",
+        action="store_true",
+        help="do not import the policy controls (controls/*.yaml) that bind the deployed agents",
+    )
     p.add_argument("--dry-run", action="store_true", help="show the commands without running them")
     p.set_defaults(func=cmd_deploy)
 

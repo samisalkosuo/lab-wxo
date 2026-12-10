@@ -130,6 +130,7 @@ Business scenarios with mock data, tools, knowledge bases, approval flows, evalu
 |---|---|---|---|
 | [citizen-qa](agents/citizen-qa/) | `cqa_citizen`, `cqa_maintainer` | `citizen-qa` | Multilingual citizen Q&A on legally valid city answers, plus an official-facing agent that maintains the knowledge base |
 | [cloud-finops](agents/cloud-finops/) | `cloud_finops` | `cloud-finops` | Investigates spend anomalies, recommends rightsizing, and governs cloud resource reclamation through human approval flows |
+| [controls-showcase](agents/controls-showcase/) | `ctrl_controls_showcase` | `controls-showcase` | One agent that returns sensitive and oversized mock data, to show the five WXO policy controls (PII Filter, Secrets Detector, Regex Pattern, Content Guardrails, Output Length Guard) one at a time; its five controls in `controls/controls-showcase/` are imported by `deploy` (skip with `--no-controls`) |
 | [customer-returns](agents/customer-returns/) | `customer_returns` | `customer-returns` | Conversational returns agent evaluating warranty and return policies; issues governed refunds via approval flow |
 | [field-maintenance](agents/field-maintenance/) | `field_maintenance` | `field-maintenance` | Maintenance field assistant: resolves an asset from a vague fault report in a mock Maximo, checks history, open work orders, PM, spares and readings, cites procedures and safety steps, and writes a work log only through an approval flow |
 | [hr-onboarding](agents/hr-onboarding/) | `hr_onboarding` | `hr-onboarding` | Conversational HR onboarding assistant that analyzes role-based access policies and initiates governed IT provisioning flows |
@@ -148,6 +149,11 @@ Small single-purpose agents with no scenario around them. Deploy by name, for ex
 
 | Agent | Name in WXO | Description |
 |---|---|---|
+| [ctrl-guardrails-open-assistant](standalone/ctrl-guardrails-open-assistant/) | `ctrl_guardrails_open_assistant` | General assistant with no safety rules of its own, to show a Content Guardrails policy control blocking unsafe input; the control in `controls/` is imported by `deploy` (skip with `--no-controls`) |
+| [ctrl-long-output-reporter](standalone/ctrl-long-output-reporter/) | `ctrl_long_output_reporter` | Returns a 40-line synthetic log report, to show an Output Length Guard policy control truncating the reply; control imported by `deploy` |
+| [ctrl-pii-leaky-assistant](standalone/ctrl-pii-leaky-assistant/) | `ctrl_pii_leaky_assistant` | Prints a fake customer record in full, to show a PII Filter policy control masking it; control imported by `deploy` |
+| [ctrl-regex-leaky-assistant](standalone/ctrl-regex-leaky-assistant/) | `ctrl_regex_leaky_assistant` | Prints internal ticket codes and employee ids, to show a Regex Pattern policy control redacting custom patterns; control imported by `deploy` |
+| [ctrl-secrets-leaky-assistant](standalone/ctrl-secrets-leaky-assistant/) | `ctrl_secrets_leaky_assistant` | Prints fake keys, passwords and tokens, to show a Secrets Detector policy control redacting them; control imported by `deploy` |
 | [document-classifier](standalone/document-classifier/) | `document_classifier` | Classifies text or documents into user-specified categories with confidence and single-sentence reasoning in strict JSON |
 | [entity-extractor](standalone/entity-extractor/) | `entity_extractor` | Extracts people, organizations, locations, products, dates, amounts, emails, phones, identifiers and user-defined custom entities into JSON; format-based entities come from a regex Python tool |
 | [hello-world](standalone/hello-world/) | `hello_world` | Simple greeting agent with a `greeting` tool -- verifies ADK setup |
@@ -173,6 +179,7 @@ Each pattern below has a sample you can read, deploy and copy.
 | A supervisor agent with collaborator agents | [`agents/release-readiness`](agents/release-readiness/) |
 | Governed write actions (flow-only tools) | [`agents/customer-returns`](agents/customer-returns/), [`agents/hr-tacit-knowledge`](agents/hr-tacit-knowledge/), [`agents/field-maintenance`](agents/field-maintenance/) |
 | Read-only tools that mimic an enterprise system (mock Maximo) | [`agents/field-maintenance`](agents/field-maintenance/) |
+| A policy control (PII, secrets, regex, guardrails, output length) on an agent | [`standalone/ctrl-pii-leaky-assistant`](standalone/ctrl-pii-leaky-assistant/) and the other `ctrl-*` agents, with [`controls/`](controls/) |
 | Evaluation test cases and ground truth | [`evaluation/incident-triage`](evaluation/incident-triage/) |
 
 ## Build your own agents
@@ -204,8 +211,8 @@ Sample prompts and what to check afterwards: [`docs/building-with-bob.md`](docs/
 | `set-credentials -a <connection>` | Set the `env.cfg` API key and URL on a connection, for draft and live |
 | `list` | Scenarios and standalone agents, with kind and status |
 | `status` | What the repo defines versus what is deployed in WXO |
-| `deploy [names] [--all] [--kind K]` | Deploy in dependency order (login included) |
-| `undeploy [names] [--all] [--kind K]` | Remove in reverse order, with `[y/N]` unless `--yes` |
+| `deploy [names] [--all] [--kind K] [--no-controls]` | Deploy in dependency order (login included); policy controls from `controls/` follow their agents unless `--no-controls` |
+| `undeploy [names] [--all] [--kind K]` | Remove in reverse order (controls first), with `[y/N]` unless `--yes` |
 | `validate [names]` | Manifest and demo-consistency checks |
 | `smoke <scenario>` | Send a scenario's smoke prompts to its deployed agent |
 | `eval <target>` | Run the ADK evaluation for a scenario or standalone agent |

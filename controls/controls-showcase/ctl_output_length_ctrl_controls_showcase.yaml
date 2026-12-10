@@ -1,0 +1,28 @@
+# Output Length Guard control for ctrl_controls_showcase (scenario controls-showcase, scene 5).
+#
+# Same config as controls/ctl_output_length_ctrl_long_output_reporter.yaml, but bound to the agent.
+# Hook: agent_post_invoke truncates the agent's reply.
+# Without this control the full report (4,086 to 4,211 characters, ending in END OF REPORT) is
+# printed. With it, the reply is expected to be cut near 600 characters and END OF REPORT missing.
+# To see blocking instead of truncation, set strategy: block.
+#
+# Observed on techzone1 (user report): bound to the tool showcase_get_audit_report with hook
+# tool_post_invoke, the chat still showed the full report ending in END OF REPORT. The agent
+# binding below is the replacement; its result is recorded in plans/controls-showcase-plan.md.
+# Import: orchestrate controls import -f controls/controls-showcase/ctl_output_length_ctrl_controls_showcase.yaml
+spec_version: v1
+kind: control
+control:
+  artifact_name: Output Length Guard
+  name: ctl_output_length_ctrl_controls_showcase
+  display_name: Demo Output Length Guard (controls showcase)
+  description: Truncates the replies of ctrl_controls_showcase to about 600 characters.
+  hooks:
+    - agent_post_invoke
+  priority: 100
+  config:
+    limit_mode: character
+    strategy: truncate
+    max_chars: 600
+  agent_names:
+    - ctrl_controls_showcase

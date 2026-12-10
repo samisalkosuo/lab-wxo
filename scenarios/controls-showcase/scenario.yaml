@@ -1,0 +1,49 @@
+# scenario.yaml - manifest for the Controls Showcase scenario.
+# Field reference and a complete example: scenarios/incident-triage/scenario.yaml
+# Status is `live`: every scene was confirmed by the user in the real WXO chat
+# (see plans/controls-showcase-plan.md, Live verification log).
+
+id: controls-showcase
+name: Controls Showcase
+description: "One agent, five policy controls: PII, secrets, regex, guardrails, length"
+status: live
+
+agents:
+  - name: ctrl_controls_showcase
+    path: agents/controls-showcase
+    kind: native
+
+tools:
+  - path: tools/controls_showcase
+    entry: controls_showcase.py
+    names:
+      - showcase_get_customer_profile
+      - showcase_get_service_credentials
+      - showcase_list_project_tickets
+      - showcase_get_audit_report
+    # All four tools are read-only and attached. There is no write tool in this scenario.
+    attached:
+      - showcase_get_customer_profile
+      - showcase_get_service_credentials
+      - showcase_list_project_tickets
+      - showcase_get_audit_report
+
+knowledge_bases: []
+
+flows: []
+
+evaluation:
+  path: evaluation/controls-showcase
+  tier: full
+
+# Policy controls bound to ctrl_controls_showcase (files in controls/controls-showcase/).
+# `deploy` imports them after the agent; `deploy --no-controls` skips them.
+controls:
+  - ctl_pii_filter_ctrl_controls_showcase
+  - ctl_secrets_detector_ctrl_controls_showcase
+  - ctl_regex_pattern_ctrl_controls_showcase
+  - ctl_guardrails_ctrl_controls_showcase
+  - ctl_output_length_ctrl_controls_showcase
+
+demo:
+  script: docs/demo/controls-showcase-demo.md

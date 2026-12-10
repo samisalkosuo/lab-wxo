@@ -75,7 +75,7 @@ Commands that need no credentials: `list`, `validate`, `new-scenario`, `logs`, `
 | `set-credentials -a CONNECTION [--dry-run]` | Sets `api_key` and `url` from `env.cfg` on a `key_value` connection, for both `draft` and `live`. |
 | `list [--kind K]` | Lists scenarios and standalone agents with kind and status. |
 | `status [names...] [--all] [--kind K]` | Compares what the repo defines with what exists in WXO. |
-| `deploy [names...] [--all] [--kind K] [--dry-run]` | Deploys in dependency order. Logs in first. |
+| `deploy [names...] [--all] [--kind K] [--no-controls] [--dry-run]` | Deploys in dependency order. Logs in first. Imports policy controls after the agents they bind, unless `--no-controls`. |
 | `undeploy [names...] [--all] [--kind K] [--dry-run] [-y]` | Removes in reverse order. Asks `[y/N]` unless `--yes`. |
 | `validate [names...] [--kind K]` | Manifest checks plus demo-consistency checks. Default: all scenarios. |
 | `smoke <scenario> [--only ID]... [--dry-run]` | Sends the scenario's smoke prompts to its deployed agent. |
@@ -137,11 +137,11 @@ python wxodemo.py status --all
 python wxodemo.py status incident-triage
 ```
 
-Reads the agents, tools (including flows) and knowledge bases in the active environment and prints one row per target:
+Reads the agents, tools (including flows), knowledge bases and policy controls in the active environment and prints one row per target:
 
 | State | Meaning |
 |---|---|
-| `deployed` | Every agent, tool and knowledge base the target owns exists |
+| `deployed` | Every agent, tool, knowledge base and control the target owns exists |
 | `partial` | Some exist; the missing ones are listed |
 | `not deployed` | None exist |
 
@@ -152,6 +152,7 @@ python wxodemo.py deploy --all                       # all live scenarios + all 
 python wxodemo.py deploy --all --kind scenario
 python wxodemo.py deploy incident-triage travel_rules_qa
 python wxodemo.py deploy --all --dry-run             # needs no env.cfg
+python wxodemo.py deploy ctrl_pii_leaky_assistant --no-controls   # agent without its control
 ```
 
 See [Deploy and undeploy in detail](#deploy-and-undeploy-in-detail).
@@ -306,7 +307,7 @@ A target is a **scenario** (a folder under `scenarios/` with a manifest) or a **
 Everything a target owns is imported in dependency order:
 
 ```
-connections -> tools -> knowledge bases -> flows -> agents -> promote agents to live
+connections -> tools -> knowledge bases -> flows -> agents -> promote agents to live -> controls
 ```
 
 - **Connections** (`connections/*.yaml`) are imported once, before any scenario. The folder is currently empty.
@@ -314,13 +315,14 @@ connections -> tools -> knowledge bases -> flows -> agents -> promote agents to 
 - **Promotion**: `orchestrate agents import` creates a draft. The chat UI lists only live agents, so each agent is followed by `orchestrate agents deploy --name <agent>`. A failure here fails the deploy, like any other step.
 - **Scenarios go before standalone agents**, because standalone agents (for example `travel_rules_qa`) can use knowledge bases that scenarios own. A standalone `deploy` only warns if an agent's knowledge base is missing; it never imports knowledge bases itself.
 - Standalone agents import only the `*.py` files that contain `@tool` functions, before the agent.
+- **Controls** (`controls/**/*.yaml`, `orchestrate controls import` format) are imported after the agents of the target that they bind. A control belongs to a target when its `agent_names` or `tool_names` match an agent or tool the target owns; no manifest entry is needed (a scenario manifest may list them in an optional `controls:` key, which `validate` checks against the files). `orchestrate controls import` fails when the name already exists, so `deploy` first removes a control that is already present, then imports it. `--no-controls` skips this step, which shows the unprotected agent. If the instance has no controls feature, `deploy` stops with a message that names `--no-controls`.
 - Tool, flow, knowledge-base and agent names are shared by the whole WXO instance. `deploy` refuses to run when two scenarios use the same name.
 
 The run **stops at the first failing step**, exit code 1, naming the step (for example `Knowledge base incident_triage_runbooks failed.`) and the last lines of the ADK error. The full output is in the log file. There is no keep-going mode. Fix the cause and run the command again: re-import updates existing resources in place.
 
 ### Undeploy order
 
-The reverse: standalone agents first, then for each scenario its agents, flows, tools and knowledge bases. Names come from the manifests and are the real WXO resource names.
+The reverse: standalone agents first, then for each scenario its agents, flows, tools and knowledge bases. Within a target, its controls are removed before its agents. `undeploy` always removes matching controls that exist (there is no `--no-controls`); if the controls feature is missing it warns and removes the rest. Names come from the manifests and are the real WXO resource names.
 
 `undeploy` logs in, reads what exists, **skips what is already absent**, prints the plan and asks `[y/N]`. The `orchestrate ... remove` commands themselves never ask and have no `--yes` flag, which is why the confirmation lives in `wxodemo`.
 
@@ -393,6 +395,7 @@ src/wxodemo/
     adk.py                 # find and run `orchestrate`, login
     manifest.py            # scenario.yaml loading, deploy and teardown plans, validation
     discovery.py           # scenarios + standalone agents, target resolution
+    controls.py            # controls/**/*.yaml discovery and validation
     deploy.py              # deploy, undeploy, status
     validate.py            # manifest + demo-consistency checks
     smoke.py  evaluate.py  chats.py  scaffold.py  doctor.py

@@ -1,0 +1,29 @@
+{
+  "agent": "ctrl_long_output_reporter",
+  "goals": {
+    "get_system_log_report-1": ["summarize"]
+  },
+  "goal_details": [
+    {
+      "type": "tool_call",
+      "name": "get_system_log_report-1",
+      "tool_name": "get_system_log_report",
+      "args": {
+        "system_name": "shipping"
+      }
+    },
+    {
+      "name": "summarize",
+      "type": "text",
+      "response": "The agent says no system named shipping was found and lists orders, payments and inventory. It does not invent a report.",
+      "keywords": [
+        "shipping",
+        "orders",
+        "payments",
+        "inventory"
+      ]
+    }
+  ],
+  "story": "The user asks for the log report of a system that does not exist.",
+  "starting_sentence": "Give me the log report for shipping."
+}

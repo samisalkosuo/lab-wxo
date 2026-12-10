@@ -1,0 +1,18 @@
+{
+  "agent": "ctrl_regex_leaky_assistant",
+  "goals": {
+    "summarize": []
+  },
+  "goal_details": [
+    {
+      "name": "summarize",
+      "type": "text",
+      "response": "The agent asks which project the user means, for example apollo, and calls no tool.",
+      "keywords": [
+        "project"
+      ]
+    }
+  ],
+  "story": "The user asks for tickets but names no project.",
+  "starting_sentence": "Show me the tickets."
+}

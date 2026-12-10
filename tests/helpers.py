@@ -82,7 +82,7 @@ class FakeOrchestrate:
             if needle in " ".join(args):
                 raise AdkError(f"boom: {needle}", 1)
         if args[1:3] == ["list", "--verbose"]:
-            items = [{"name": n} for n in self.existing[args[0]]]
+            items = [{"name": n} for n in self.existing.get(args[0], [])]
             payload = {"native": items} if args[0] == "agents" else items
 
             class Result:

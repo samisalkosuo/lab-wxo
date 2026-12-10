@@ -1,0 +1,15 @@
+# Evaluation configuration for ctrl_long_output_reporter agent.
+# Test cases describe the behaviour WITHOUT an Output Length Guard control attached.
+
+test_paths:
+  - standalone/ctrl-long-output-reporter/test_cases/
+
+output_dir: standalone/ctrl-long-output-reporter/results/
+
+n_runs: 1
+
+enable_verbose_logging: true
+
+llm_user_config:
+  user_response_style:
+    - "Be concise."

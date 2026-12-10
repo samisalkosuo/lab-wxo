@@ -26,6 +26,9 @@
 #   flows[]       name (tool name once imported), path (folder holding the flow .py)
 #   evaluation    path; tier: core (ground_truth.json only) | full (also ADK test cases)
 #   demo          script = detailed demo markdown
+#   controls      optional. Names of the policy controls (controls/**/*.yaml) that bind this
+#                 scenario's agents. When present, `validate` checks the list against the files.
+#                 Controls are imported after the agents by `deploy` (skip with --no-controls).
 
 id: incident-triage
 name: Incident Triage

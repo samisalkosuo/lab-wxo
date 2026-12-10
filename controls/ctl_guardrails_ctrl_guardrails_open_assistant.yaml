@@ -1,0 +1,34 @@
+# Content Guardrails control for ctrl_guardrails_open_assistant.
+#
+# Artifact: Content Guardrails (Guardrails), uses an external detection service.
+# Hooks: agent_pre_invoke screens the user's message before the model answers,
+#        agent_post_invoke screens the agent's reply.
+# Without this control the model refuses the two unsafe example prompts itself with
+# "I'm sorry, but I can't help with that." With it, the platform is expected to block the
+# message and reply with the block_message below instead.
+# Import: orchestrate controls import -f controls/ctl_guardrails_ctrl_guardrails_open_assistant.yaml
+# Live check on techzone1 (plans/wxo-controls-agents-plan.md, sub-task 8): without the control
+# the two unsafe prompts got the model's own refusal; with it the user reported the expected
+# block message and no blocking of the harmless prompt. The exact text was not pasted.
+spec_version: v1
+kind: control
+control:
+  artifact_name: Content Guardrails
+  name: ctl_guardrails_ctrl_guardrails_open_assistant
+  display_name: Demo Content Guardrails (guardrails open assistant)
+  description: Blocks jailbreak, abusive and unsafe content for ctrl_guardrails_open_assistant.
+  hooks:
+    - agent_pre_invoke
+    - agent_post_invoke
+  priority: 100
+  config:
+    enabled:
+      jailbreak: true
+      hap: true
+      harm: true
+      violence: true
+      sexual_content: true
+      social_bias: true
+    block_message: "Content blocked by the demo guardrails control."
+  agent_names:
+    - ctrl_guardrails_open_assistant

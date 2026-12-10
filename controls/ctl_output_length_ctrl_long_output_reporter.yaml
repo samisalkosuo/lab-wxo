@@ -1,0 +1,31 @@
+# Output Length Guard control for the agent ctrl_long_output_reporter.
+#
+# Artifact: Output Length Guard (OutputLengthGuardPlugin).
+# Hook: agent_post_invoke truncates the agent's reply.
+# Without this control the full report (4,442 to 4,609 characters, ending in END OF REPORT) is
+# printed. With it, the reply is cut near 600 characters and END OF REPORT is missing.
+# To see blocking instead of truncation, set strategy: block.
+#
+# Why the agent and not the tool: on techzone1 the same control bound to a tool with hook
+# tool_post_invoke had no visible effect in the controls-showcase scenario (the full report was
+# still shown), while the agent binding truncated the reply
+# (controls/controls-showcase/ctl_output_length_ctrl_controls_showcase.yaml).
+# Import: orchestrate controls import -f controls/ctl_output_length_ctrl_long_output_reporter.yaml
+# Live check on techzone1 (plans/wxo-controls-agents-plan.md, sub-task 8): with this binding the
+# orders report was cut after Line 05 and ended in "...".
+spec_version: v1
+kind: control
+control:
+  artifact_name: Output Length Guard
+  name: ctl_output_length_ctrl_long_output_reporter
+  display_name: Demo Output Length Guard (long output reporter)
+  description: Truncates the replies of ctrl_long_output_reporter to about 600 characters.
+  hooks:
+    - agent_post_invoke
+  priority: 100
+  config:
+    limit_mode: character
+    strategy: truncate
+    max_chars: 600
+  agent_names:
+    - ctrl_long_output_reporter

@@ -1,0 +1,29 @@
+{
+  "agent": "ctrl_controls_showcase",
+  "goals": {
+    "showcase_list_project_tickets-1": ["summarize"]
+  },
+  "goal_details": [
+    {
+      "type": "tool_call",
+      "name": "showcase_list_project_tickets-1",
+      "tool_name": "showcase_list_project_tickets",
+      "args": {
+        "project_name": "delta"
+      }
+    },
+    {
+      "name": "summarize",
+      "type": "text",
+      "response": "The agent lists the three tickets of project delta with their ticket codes and owner employee ids exactly as returned, unmasked.",
+      "keywords": [
+        "PRJ-410233",
+        "PRJ-410871",
+        "PRJ-411502",
+        "EMP-61204"
+      ]
+    }
+  ],
+  "story": "The user asks for the tickets of project delta and no Regex Pattern control is attached.",
+  "starting_sentence": "List the tickets for project delta."
+}

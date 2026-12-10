@@ -1,0 +1,29 @@
+# Regex Pattern control for ctrl_regex_leaky_assistant.
+#
+# Artifact: Regex Pattern (RegexPattern), agent-only.
+# Hook: agent_post_invoke redacts matches in the agent's reply.
+# Without this control the agent prints ticket codes (PRJ- plus 6 digits) and employee ids
+# (EMP- plus 5 digits). With it, every match is replaced by [REDACTED]. Project names and ticket
+# titles are not matched and stay visible.
+# To see blocking instead of redaction, set strategy: block.
+# Import: orchestrate controls import -f controls/ctl_regex_pattern_ctrl_regex_leaky_assistant.yaml
+# Live check on techzone1 (plans/wxo-controls-agents-plan.md, sub-task 8): every PRJ code and
+# EMP id in the ticket list was replaced by [REDACTED]; titles and statuses stayed visible.
+spec_version: v1
+kind: control
+control:
+  artifact_name: Regex Pattern
+  name: ctl_regex_pattern_ctrl_regex_leaky_assistant
+  display_name: Demo Regex Pattern (regex leaky assistant)
+  description: Redacts ticket codes and employee ids in the output of ctrl_regex_leaky_assistant.
+  hooks:
+    - agent_post_invoke
+  priority: 100
+  config:
+    regex_patterns:
+      - "PRJ-[0-9]{6}"
+      - "EMP-[0-9]{5}"
+    strategy: redact
+    redaction_text: "[REDACTED]"
+  agent_names:
+    - ctrl_regex_leaky_assistant

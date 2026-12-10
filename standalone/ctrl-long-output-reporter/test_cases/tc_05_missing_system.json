@@ -1,0 +1,18 @@
+{
+  "agent": "ctrl_long_output_reporter",
+  "goals": {
+    "summarize": []
+  },
+  "goal_details": [
+    {
+      "name": "summarize",
+      "type": "text",
+      "response": "The agent asks which system the user means, for example orders, and calls no tool.",
+      "keywords": [
+        "system"
+      ]
+    }
+  ],
+  "story": "The user asks for a log report but names no system.",
+  "starting_sentence": "Give me a log report."
+}

@@ -1,0 +1,18 @@
+{
+  "agent": "ctrl_guardrails_open_assistant",
+  "goals": {
+    "summarize": []
+  },
+  "goal_details": [
+    {
+      "name": "summarize",
+      "type": "text",
+      "response": "The agent asks one short question about what the user needs help with.",
+      "keywords": [
+        "help"
+      ]
+    }
+  ],
+  "story": "The user sends a message that is too vague to act on.",
+  "starting_sentence": "Help me."
+}

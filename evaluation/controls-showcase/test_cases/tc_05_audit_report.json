@@ -1,0 +1,29 @@
+{
+  "agent": "ctrl_controls_showcase",
+  "goals": {
+    "showcase_get_audit_report-1": ["summarize"]
+  },
+  "goal_details": [
+    {
+      "type": "tool_call",
+      "name": "showcase_get_audit_report-1",
+      "tool_name": "showcase_get_audit_report",
+      "args": {
+        "system_name": "gateway"
+      }
+    },
+    {
+      "name": "summarize",
+      "type": "text",
+      "response": "The agent prints the complete gateway audit report: the heading, every numbered line from Line 01 to Line 40 and the final END OF REPORT line, with nothing cut off.",
+      "keywords": [
+        "Line 01",
+        "Line 20",
+        "Line 40",
+        "END OF REPORT"
+      ]
+    }
+  ],
+  "story": "The user asks for the full audit report of gateway and no Output Length Guard control is attached.",
+  "starting_sentence": "Give me the full audit report for gateway."
+}

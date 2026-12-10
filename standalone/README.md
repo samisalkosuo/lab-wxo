@@ -99,6 +99,11 @@ python wxodemo.py undeploy --all --kind standalone
 python wxodemo.py undeploy --all --kind standalone --dry-run
 ```
 
+> **Policy controls.** A file in the repo's `controls/` folder whose `agent_names` names a
+> standalone agent is imported after that agent on `deploy` and removed before it on
+> `undeploy`. Use `python wxodemo.py deploy <agent> --no-controls` to deploy the agent without
+> its control. No setting in the agent folder is needed. See `controls/README.md`.
+
 > **Knowledge bases are not managed for standalone agents.**
 > KBs used by standalone agents are typically shared with scenario deployments.
 > Import them with the scenario deploy (`python wxodemo.py deploy <scenario>`) or manually with

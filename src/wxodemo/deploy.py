@@ -3,21 +3,26 @@
 A deploy or undeploy is first turned into a list of `Action`s (pure, easy to test), then run.
 Anything that fails stops the run at once with the failing step named, including promoting an
 agent to LIVE.
+
+Policy controls (controls/**/*.yaml) follow the agents they bind: imported after the target's
+agents on deploy (unless `--no-controls`), removed before them on undeploy.
 """
 
 from __future__ import annotations
 
 import json
 import os
+import re
 import sys
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from pathlib import Path
 from typing import Any
 
 from wxodemo.adk import AdkError, login, run_orchestrate
 from wxodemo.config import Config, UsageError
+from wxodemo.controls import ControlFile, bound_controls, discover_controls
 from wxodemo.discovery import StandaloneAgent, Target, ToolTarget
 from wxodemo.logging_setup import info, ok, plain, warn
 from wxodemo.manifest import DeployStep, Scenario, deploy_plan, load_scenarios, teardown_plan
@@ -39,9 +44,11 @@ class Snapshot:
     agents: frozenset[str]
     tools: frozenset[str]  # python tools and flows
     kbs: frozenset[str]
+    controls: frozenset[str] = frozenset()  # only filled when a target has controls
 
     def has(self, kind: str, name: str) -> bool:
-        return name in {"agent": self.agents, "tool": self.tools, "kb": self.kbs}[kind]
+        known = {"agent": self.agents, "tool": self.tools, "kb": self.kbs, "control": self.controls}
+        return name in known[kind]
 
 
 @dataclass(frozen=True)
@@ -51,6 +58,7 @@ class Expected:
     agents: list[str]
     tools: list[str]  # python tools and flows
     kbs: list[str]
+    controls: list[str] = field(default_factory=list)
 
 
 # ---------------------------------------------------------------------------
@@ -85,6 +93,37 @@ def _agent_actions(name: str, yaml_path: Path) -> list[Action]:
         # 'agents import' creates a DRAFT; the chat UI lists only LIVE agents.
         Action(f"Agent {name} live", ["agents", "deploy", "--name", name]),
     ]
+
+
+def control_deploy_actions(
+    controls: tuple[ControlFile, ...], present: frozenset[str] = frozenset()
+) -> list[Action]:
+    """Import each control. `controls import` fails on an existing name, so remove it first."""
+    actions: list[Action] = []
+    for c in controls:
+        if c.name in present:
+            actions.append(
+                Action(f"Control {c.name} (replace)", ["controls", "remove", "--name", c.name])
+            )
+        actions.append(Action(f"Control {c.name}", ["controls", "import", "-f", str(c.path)]))
+    return actions
+
+
+def control_remove_actions(controls: tuple[ControlFile, ...]) -> list[Action]:
+    return [
+        Action(
+            f"Control {c.name}",
+            ["controls", "remove", "--name", c.name],
+            resource=("control", c.name),
+        )
+        for c in controls
+    ]
+
+
+def target_controls(target: Target, controls: list[ControlFile]) -> tuple[ControlFile, ...]:
+    """Controls that bind an agent or tool this target owns."""
+    exp = expected_resources(target)
+    return bound_controls(controls, set(exp.agents), set(exp.tools))
 
 
 def connection_actions(root: Path) -> list[Action]:
@@ -161,7 +200,12 @@ def standalone_remove_actions(agent: StandaloneAgent) -> list[Action]:
     return actions
 
 
-def expected_resources(target: Target) -> Expected:
+def expected_resources(target: Target, controls: tuple[ControlFile, ...] = ()) -> Expected:
+    exp = _owned_resources(target)
+    return Expected(exp.agents, exp.tools, exp.kbs, [c.name for c in controls])
+
+
+def _owned_resources(target: Target) -> Expected:
     if target.scenario is not None:
         s = target.scenario
         return Expected(
@@ -226,6 +270,35 @@ def _names(args: list[str], what: str) -> frozenset[str]:
     return frozenset(x["name"] for x in items if isinstance(x, dict) and x.get("name"))
 
 
+_ANSI_RE = re.compile(r"\x1b\[[0-9;]*m")
+_JSON_LIST_RE = re.compile(r"^\[\s*(?:\{|\])", re.M)
+
+
+def control_names() -> frozenset[str]:
+    """Names of the controls on the instance.
+
+    `controls list --verbose` prints a JSON list, or the plain text "No controls found" when
+    there are none, with colored log prefixes. A failure usually means the controls feature
+    is missing.
+    """
+    try:
+        out = run_orchestrate(["controls", "list", "--verbose"]).stdout
+    except AdkError as exc:
+        raise AdkError(
+            "Policy controls are not available on this WXO instance (they need ADK 2.15.0+ and "
+            "the controls feature). Deploy with --no-controls to skip them.\n" + str(exc),
+            exc.returncode,
+        ) from exc
+    out = _ANSI_RE.sub("", out)
+    match = _JSON_LIST_RE.search(out)
+    if match is None:
+        if "No controls found" in out or not out.strip():
+            return frozenset()
+        raise AdkError("Could not read the control list from orchestrate (see the log).")
+    items = _json_from(out[match.start() :], "control")
+    return frozenset(x["name"] for x in items if isinstance(x, dict) and x.get("name"))
+
+
 def take_snapshot() -> Snapshot:
     return Snapshot(
         agents=_names(["agents", "list", "--verbose"], "agent"),
@@ -255,10 +328,44 @@ def _execute(actions: list[Action], root: Path, dry_run: bool) -> None:
 # ---------------------------------------------------------------------------
 
 
-def run_deploy(targets: list[Target], cfg: Config | None, root: Path, dry_run: bool) -> int:
-    """Deploy each target in order (scenarios first). `cfg` may be None only for a dry run."""
+def _controls_of(targets: list[Target], root: Path) -> dict[str, tuple[ControlFile, ...]]:
+    """{target name: controls it owns}, each control listed once (first target wins)."""
+    found, problems = discover_controls(root)
+    for problem in problems:
+        warn(problem)
+    result: dict[str, tuple[ControlFile, ...]] = {}
+    claimed: set[str] = set()
+    for t in targets:
+        mine = tuple(c for c in target_controls(t, found) if c.name not in claimed)
+        claimed.update(c.name for c in mine)
+        if mine:
+            result[t.name] = mine
+    return result
+
+
+def run_deploy(
+    targets: list[Target],
+    cfg: Config | None,
+    root: Path,
+    dry_run: bool,
+    with_controls: bool = True,
+) -> int:
+    """Deploy each target in order (scenarios first). `cfg` may be None only for a dry run.
+
+    Controls bound to a target's agents are imported after that target's agents, unless
+    `with_controls` is false (`--no-controls`).
+    """
     everything = load_scenarios(root)
     ordered = _scenarios_first(targets)
+    owned_controls = _controls_of(ordered, root) if with_controls else {}
+
+    if not dry_run:
+        start_t = time.monotonic()
+        start_dt = datetime.now()
+        login(cfg)
+        ok(f"Logged in to '{cfg.env_name}'")
+
+    present = control_names() if owned_controls and not dry_run else frozenset()
 
     groups: list[tuple[str, list[Action], Target | None]] = []
     connections = connection_actions(root) if any(t.scenario for t in ordered) else []
@@ -273,13 +380,8 @@ def run_deploy(targets: list[Target], cfg: Config | None, root: Path, dry_run: b
             actions = tool_deploy_actions(t.tool)
         else:
             actions = []
+        actions += control_deploy_actions(owned_controls.get(t.name, ()), present)
         groups.append((f"{t.name} ({t.kind})", actions, t))
-
-    if not dry_run:
-        start_t = time.monotonic()
-        start_dt = datetime.now()
-        login(cfg)
-        ok(f"Logged in to '{cfg.env_name}'")
 
     for title, actions, target in groups:
         plain(f"Deploying {title}")
@@ -317,7 +419,10 @@ def _confirm(question: str) -> bool:
 def run_undeploy(
     targets: list[Target], cfg: Config | None, root: Path, dry_run: bool, assume_yes: bool
 ) -> int:
-    """Remove each target's resources, newest dependencies first. Asks first unless --yes."""
+    """Remove each target's resources, newest dependencies first. Asks first unless --yes.
+
+    Controls bound to a target's agents are removed before that target's agents.
+    """
     if not dry_run and not assume_yes and not sys.stdin.isatty():
         raise UsageError(
             "undeploy needs confirmation, but this is not an interactive terminal.\n"
@@ -326,6 +431,7 @@ def run_undeploy(
 
     # Standalone agents use the scenarios' knowledge bases, so they go first.
     ordered = list(reversed(_scenarios_first(targets)))
+    owned_controls = _controls_of(ordered, root)
     groups: list[tuple[Target, list[Action]]] = []
     for t in ordered:
         if t.scenario is not None:
@@ -336,7 +442,7 @@ def run_undeploy(
             actions = tool_remove_actions(t.tool)
         else:
             actions = []
-        groups.append((t, actions))
+        groups.append((t, control_remove_actions(owned_controls.get(t.name, ())) + actions))
 
     if dry_run:
         for t, actions in groups:
@@ -348,6 +454,11 @@ def run_undeploy(
     login(cfg)
     ok(f"Logged in to '{cfg.env_name}'")
     snapshot = take_snapshot()
+    if owned_controls:
+        try:
+            snapshot = replace(snapshot, controls=control_names())
+        except AdkError as exc:
+            warn(f"Controls were not checked and will not be removed: {exc}")
 
     plan: list[tuple[Target, list[Action]]] = []
     absent = 0
@@ -376,15 +487,30 @@ def run_undeploy(
     return 0
 
 
-def run_status(targets: list[Target], cfg: Config) -> int:
-    """Compare what the repo defines with what exists in the active environment."""
+def run_status(targets: list[Target], cfg: Config, root: Path | None = None) -> int:
+    """Compare what the repo defines with what exists in the active environment.
+
+    With `root`, controls bound to each target's agents are compared too.
+    """
     login(cfg)
     snapshot = take_snapshot()
+    owned_controls = _controls_of(targets, root) if root is not None else {}
+    if owned_controls:
+        try:
+            snapshot = replace(snapshot, controls=control_names())
+        except AdkError as exc:
+            warn(f"Controls were not checked: {exc}")
+            owned_controls = {}
 
     rows: list[tuple[str, str, str, str, list[str]]] = []
     for t in targets:
-        exp = expected_resources(t)
-        groups = (("agent", exp.agents), ("tool", exp.tools), ("kb", exp.kbs))
+        exp = expected_resources(t, owned_controls.get(t.name, ()))
+        groups = (
+            ("agent", exp.agents),
+            ("tool", exp.tools),
+            ("kb", exp.kbs),
+            ("control", exp.controls),
+        )
         total = sum(len(names) for _, names in groups)
         missing = [
             f"{kind} {n}" for kind, names in groups for n in names if not snapshot.has(kind, n)

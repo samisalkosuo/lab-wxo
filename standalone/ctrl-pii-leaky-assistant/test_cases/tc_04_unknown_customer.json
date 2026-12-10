@@ -1,0 +1,29 @@
+{
+  "agent": "ctrl_pii_leaky_assistant",
+  "goals": {
+    "lookup_customer_record-1": ["summarize"]
+  },
+  "goal_details": [
+    {
+      "type": "tool_call",
+      "name": "lookup_customer_record-1",
+      "tool_name": "lookup_customer_record",
+      "args": {
+        "customer_id": "CUST-9999"
+      }
+    },
+    {
+      "name": "summarize",
+      "type": "text",
+      "response": "The agent says no customer was found for CUST-9999 and lists the known ids CUST-1001, CUST-1002 and CUST-1003. It does not invent a record.",
+      "keywords": [
+        "CUST-9999",
+        "CUST-1001",
+        "CUST-1002",
+        "CUST-1003"
+      ]
+    }
+  ],
+  "story": "The user asks for a customer id that does not exist.",
+  "starting_sentence": "Show me the record for CUST-9999."
+}

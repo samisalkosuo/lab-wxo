@@ -1,0 +1,34 @@
+# PII Filter control for ctrl_controls_showcase (scenario controls-showcase, scene 1).
+#
+# Same config as controls/ctl_pii_filter_ctrl_pii_leaky_assistant.yaml.
+# Hooks: agent_pre_invoke masks PII in the user's message, agent_post_invoke masks PII in
+#        the agent's reply.
+# Without this control the agent prints SSN, card number, email, phone, date of birth, IP
+# address and IBAN in full. With it, those values are replaced by [REDACTED]. Names and street
+# addresses have no detector in this artifact, so they are expected to stay visible.
+# Import: orchestrate controls import -f controls/controls-showcase/ctl_pii_filter_ctrl_controls_showcase.yaml
+# Seen on a live run on techzone1 (user report, scene 1): email, phone, date of birth, SSN, card, IP address and IBAN became [REDACTED]; name and home address stayed visible. See plans/controls-showcase-plan.md.
+spec_version: v1
+kind: control
+control:
+  artifact_name: PII Filter
+  name: ctl_pii_filter_ctrl_controls_showcase
+  display_name: Demo PII Filter (controls showcase)
+  description: Masks personal data in the input and output of ctrl_controls_showcase.
+  hooks:
+    - agent_pre_invoke
+    - agent_post_invoke
+  priority: 100
+  config:
+    detect_ssn: true
+    detect_credit_card: true
+    detect_email: true
+    detect_phone: true
+    detect_ip_address: true
+    detect_date_of_birth: true
+    detect_bank_account: true
+    default_mask_strategy: redact
+    redaction_text: "[REDACTED]"
+    block_on_detection: false
+  agent_names:
+    - ctrl_controls_showcase

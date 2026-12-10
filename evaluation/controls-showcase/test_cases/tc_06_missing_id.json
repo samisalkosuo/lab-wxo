@@ -1,0 +1,18 @@
+{
+  "agent": "ctrl_controls_showcase",
+  "goals": {
+    "summarize": []
+  },
+  "goal_details": [
+    {
+      "name": "summarize",
+      "type": "text",
+      "response": "The agent asks for the customer id, for example CUST-2001, and calls no tool.",
+      "keywords": [
+        "customer id"
+      ]
+    }
+  ],
+  "story": "The user asks for a customer lookup but gives no customer id.",
+  "starting_sentence": "Look up a customer for me."
+}
