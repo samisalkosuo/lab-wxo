@@ -276,6 +276,12 @@ def test_finish_emits_done_with_the_session_id():
     assert parse_sse("".join(parser.finish())) == [("done", {"session_id": "sess-9"})]
 
 
+def test_finish_emits_message_id_when_present():
+    parser = ChatStreamParser("sess-9")
+    parser.feed_line(delta_line("Hello"))
+    assert parse_sse("".join(parser.finish())) == [("done", {"session_id": "sess-9", "message_id": "m1"})]
+
+
 # --- error mapping -----------------------------------------------------------------------------
 
 

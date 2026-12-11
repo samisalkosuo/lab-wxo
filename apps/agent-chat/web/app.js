@@ -425,7 +425,7 @@
     }
   }
 
-  // Carbon 32px icon paths (copy, checkmark, close)
+  // Carbon 32px icon paths (copy, checkmark, close, thumbsUp, thumbsDown)
   const ICON_PATHS = {
     copy: [
       'M28,10V28H10V10H28m0-2H10a2,2,0,0,0-2,2V28a2,2,0,0,0,2,2H28a2,2,0,0,0,2-2V10a2,2,0,0,0-2-2Z',
@@ -433,6 +433,12 @@
     ],
     check: ['M13 24L4 15 5.414 13.586 13 21.172 26.586 7.586 28 9 13 24z'],
     close: ['M24 9.4L22.6 8 16 14.6 9.4 8 8 9.4 14.6 16 8 22.6 9.4 24 16 17.4 22.6 24 24 22.6 17.4 16z'],
+    thumbsUp: [
+      'M26.4 10.6A4.01 4.01 0 0 0 23.4 9H17V5a3 3 0 0 0-3-3 3.003 3.003 0 0 0-3 3v2.59l-4.71-4.7a2.003 2.003 0 0 0-2.83 2.83L6.17 8.43A4 4 0 0 0 5 11.26V26a4 4 0 0 0 4 4h12.55a4 4 0 0 0 3.73-2.56l4.28-10.7a4 4 0 0 0 .44-1.84v-2.14a4 4 0 0 0-3.6-2.16zM9 28a2 2 0 0 1-2-2V11.26a2 2 0 0 1 .59-1.41L11 6.41V28zm18.86-13.84l-4.28 10.7a2 2 0 0 1-1.86 1.14H13V11h10.4a2 2 0 0 1 1.99 1.8z',
+    ],
+    thumbsDown: [
+      'M5.6 21.4A4.01 4.01 0 0 0 8.6 23H15v4a3 3 0 0 0 3 3 3.003 3.003 0 0 0 3-3v-2.59l4.71 4.7a2.003 2.003 0 0 0 2.83-2.83l-2.71-2.71A4 4 0 0 0 27 20.74V6a4 4 0 0 0-4-4H10.45a4 4 0 0 0-3.73 2.56l-4.28 10.7A4 4 0 0 0 2 17.1v2.14a4 4 0 0 0 3.6 2.16zM23 4a2 2 0 0 1 2 2v14.74a2 2 0 0 1-.59 1.41L21 25.59V4zm-18.86 13.84l4.28-10.7a2 2 0 0 1 1.86-1.14H19v17H8.6a2 2 0 0 1-1.99-1.8z',
+    ],
   };
 
   function setIcon(button, name) {
@@ -451,11 +457,11 @@
     button.replaceChildren(svg);
   }
 
-  function buildCopyButton(role, getText) {
+  function buildCopyButton(role, getText, className = 'message__copy') {
     const labelKey = role === 'user' ? 'copy.message.user' : 'copy.message.assistant';
     const button = document.createElement('button');
     button.type = 'button';
-    button.className = 'message__copy';
+    button.className = className;
     button.setAttribute('aria-label', t(labelKey));
     button.title = t(labelKey);
     setIcon(button, 'copy');
@@ -480,7 +486,99 @@
     return button;
   }
 
-  function buildMessage(role, text, timestamp) {
+  async function sendFeedback(sessionId, messageId, isPositive) {
+    if (!sessionId) return;
+    try {
+      await fetch('/api/feedback', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          session_id: sessionId,
+          message_id: messageId || null,
+          is_positive: isPositive,
+        }),
+      });
+    } catch {
+      // Ignore network errors in feedback reporting
+    }
+  }
+
+  function buildAssistantActions(messageObj, sessionId, getText) {
+    const container = document.createElement('div');
+    container.className = 'message__actions';
+
+    const thumbsUpBtn = document.createElement('button');
+    thumbsUpBtn.type = 'button';
+    thumbsUpBtn.className = 'message__action-btn message__action-btn--thumbs-up';
+    thumbsUpBtn.setAttribute('aria-label', t('feedback.thumbs_up'));
+    thumbsUpBtn.title = t('feedback.thumbs_up');
+    setIcon(thumbsUpBtn, 'thumbsUp');
+    if (messageObj && messageObj.feedback === 'positive') {
+      thumbsUpBtn.classList.add('message__action-btn--active');
+      thumbsUpBtn.setAttribute('aria-pressed', 'true');
+    }
+
+    const thumbsDownBtn = document.createElement('button');
+    thumbsDownBtn.type = 'button';
+    thumbsDownBtn.className = 'message__action-btn message__action-btn--thumbs-down';
+    thumbsDownBtn.setAttribute('aria-label', t('feedback.thumbs_down'));
+    thumbsDownBtn.title = t('feedback.thumbs_down');
+    setIcon(thumbsDownBtn, 'thumbsDown');
+    if (messageObj && messageObj.feedback === 'negative') {
+      thumbsDownBtn.classList.add('message__action-btn--active');
+      thumbsDownBtn.setAttribute('aria-pressed', 'true');
+    }
+
+    const copyBtn = buildCopyButton('assistant', getText, 'message__action-btn');
+
+    thumbsUpBtn.addEventListener('click', () => {
+      const isCurrentlyPositive = messageObj
+        ? messageObj.feedback === 'positive'
+        : thumbsUpBtn.classList.contains('message__action-btn--active');
+      const newRating = isCurrentlyPositive ? null : true;
+      if (messageObj) {
+        messageObj.feedback = isCurrentlyPositive ? null : 'positive';
+      }
+
+      thumbsUpBtn.classList.toggle('message__action-btn--active', !isCurrentlyPositive);
+      thumbsUpBtn.setAttribute('aria-pressed', (!isCurrentlyPositive).toString());
+      thumbsDownBtn.classList.remove('message__action-btn--active');
+      thumbsDownBtn.setAttribute('aria-pressed', 'false');
+
+      saveState();
+      sendFeedback(sessionId, messageObj ? messageObj.messageId : null, newRating);
+      announce(t(isCurrentlyPositive ? 'announce.feedback_cleared' : 'announce.feedback_positive'));
+    });
+
+    thumbsDownBtn.addEventListener('click', () => {
+      const isCurrentlyNegative = messageObj
+        ? messageObj.feedback === 'negative'
+        : thumbsDownBtn.classList.contains('message__action-btn--active');
+      const newRating = isCurrentlyNegative ? null : false;
+      if (messageObj) {
+        messageObj.feedback = isCurrentlyNegative ? null : 'negative';
+      }
+
+      thumbsDownBtn.classList.toggle('message__action-btn--active', !isCurrentlyNegative);
+      thumbsDownBtn.setAttribute('aria-pressed', (!isCurrentlyNegative).toString());
+      thumbsUpBtn.classList.remove('message__action-btn--active');
+      thumbsUpBtn.setAttribute('aria-pressed', 'false');
+
+      saveState();
+      sendFeedback(sessionId, messageObj ? messageObj.messageId : null, newRating);
+      announce(t(isCurrentlyNegative ? 'announce.feedback_cleared' : 'announce.feedback_negative'));
+    });
+
+    container.appendChild(thumbsUpBtn);
+    container.appendChild(thumbsDownBtn);
+    container.appendChild(copyBtn);
+
+    return container;
+  }
+
+  function buildMessage(role, text, timestamp, messageObj = null, sessionId = null) {
     const article = document.createElement('article');
     article.className = `message message--${role}`;
     article.setAttribute('aria-label', t(role === 'user' ? 'message.aria.user' : 'message.aria.assistant'));
@@ -505,17 +603,23 @@
 
     meta.appendChild(author);
     meta.appendChild(time);
-    meta.appendChild(buildCopyButton(role, () => textEl.textContent));
+    if (role === 'user') {
+      meta.appendChild(buildCopyButton(role, () => textEl.textContent));
+    }
 
     bubble.appendChild(textEl);
     article.appendChild(meta);
     article.appendChild(bubble);
 
+    if (role === 'assistant') {
+      article.appendChild(buildAssistantActions(messageObj, sessionId, () => textEl.textContent));
+    }
+
     return { article, textEl };
   }
 
-  function appendMessage(role, text, timestamp) {
-    const { article, textEl } = buildMessage(role, text, timestamp);
+  function appendMessage(role, text, timestamp, messageObj = null, sessionId = null) {
+    const { article, textEl } = buildMessage(role, text, timestamp, messageObj, sessionId);
     messagesContainer.appendChild(article);
     scrollToBottom();
     return textEl;
@@ -527,8 +631,8 @@
     const welcome = conversation.agent === CITIZEN_AGENT
       ? t('welcome.message')
       : t('welcome.generic', { agent: agentTitle(conversation.agent) });
-    appendMessage('assistant', welcome, conversation.createdAt);
-    conversation.messages.forEach((m) => appendMessage(m.role, m.text, m.time));
+    appendMessage('assistant', welcome, conversation.createdAt, null, conversation.id);
+    conversation.messages.forEach((m) => appendMessage(m.role, m.text, m.time, m, conversation.id));
   }
 
   function renderConversationList() {
@@ -719,8 +823,8 @@
                 if (!assistantTextElement) {
                   setTyping(false);
                   const now = Date.now();
-                  assistantTextElement = appendMessage('assistant', '', now);
-                  assistantMessage = { role: 'assistant', text: '', time: now };
+                  assistantMessage = { role: 'assistant', text: '', time: now, messageId: null, feedback: null };
+                  assistantTextElement = appendMessage('assistant', '', now, assistantMessage, sessionId);
                   conversation.messages.push(assistantMessage);
                 }
                 assistantTextElement.textContent += data.text;
@@ -734,13 +838,17 @@
                   if (!assistantTextElement) {
                     setTyping(false);
                     const now = Date.now();
-                    assistantTextElement = appendMessage('assistant', '', now);
-                    assistantMessage = { role: 'assistant', text: '', time: now };
+                    assistantMessage = { role: 'assistant', text: '', time: now, messageId: null, feedback: null };
+                    assistantTextElement = appendMessage('assistant', '', now, assistantMessage, sessionId);
                     conversation.messages.push(assistantMessage);
                   }
                   assistantTextElement.textContent += noticeText;
                   assistantMessage.text += noticeText;
                   scrollToBottom();
+                }
+              } else if (currentEvent === 'done') {
+                if (data.message_id && assistantMessage) {
+                  assistantMessage.messageId = data.message_id;
                 }
               } else if (currentEvent === 'error') {
                 const key = codeKey('error', data.code);

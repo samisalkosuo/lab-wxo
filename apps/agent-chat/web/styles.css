@@ -530,9 +530,11 @@ html.i18n-loading body {
   justify-content: center;
   padding: 4px;
   border: 0;
+  border-radius: 4px;
   background: transparent;
   color: var(--cds-text-secondary);
   cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
 }
 
 .message__copy:hover {
@@ -543,6 +545,42 @@ html.i18n-loading body {
 .message__copy:focus-visible {
   outline: 2px solid var(--cds-focus);
   outline-offset: 1px;
+}
+
+.message__actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 4px;
+  padding: 0 4px;
+}
+
+.message__action-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--cds-text-secondary);
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.message__action-btn:hover {
+  background-color: var(--cds-layer-accent-01);
+  color: var(--cds-text-primary);
+}
+
+.message__action-btn:focus-visible {
+  outline: 2px solid var(--cds-focus);
+  outline-offset: 1px;
+}
+
+.message__action-btn--active {
+  color: var(--cds-link-primary, #0f62fe);
+  background-color: var(--cds-layer-accent-01);
 }
 
 /* Typing Indicator */

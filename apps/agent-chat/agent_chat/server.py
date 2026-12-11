@@ -51,6 +51,12 @@ class ResetRequestBody(BaseModel):
     session_id: str = Field(..., min_length=1, max_length=128)
 
 
+class FeedbackRequestBody(BaseModel):
+    session_id: str = Field(..., min_length=1, max_length=128)
+    message_id: str | None = Field(default=None, max_length=128)
+    is_positive: bool | None = Field(default=None)
+
+
 def create_app(
     settings: Settings,
     client: OrchestrateClient,
@@ -108,6 +114,34 @@ def create_app(
             raise HTTPException(status_code=400, detail="Invalid session_id.")
         session_store.reset(session_id)
         return {"status": "ok"}
+
+    @app.post("/api/feedback")
+    async def feedback(body: FeedbackRequestBody) -> dict[str, Any]:
+        """Record feedback for a message in a conversation thread and forward to WXO."""
+        session_id = body.session_id.strip()
+        if not session_id:
+            raise HTTPException(status_code=400, detail="Invalid session_id.")
+
+        thread_id = session_store.get_thread_id(session_id)
+        if not thread_id:
+            get_logger().debug(
+                "Feedback recorded locally for session %s (no active thread, rating: %s)",
+                session_id,
+                body.is_positive,
+            )
+            return {"status": "ok", "synced": False}
+
+        try:
+            await run_in_threadpool(
+                client.patch_message_feedback,
+                thread_id,
+                body.message_id,
+                body.is_positive,
+            )
+            return {"status": "ok", "synced": True}
+        except Exception as exc:
+            get_logger().debug("Failed to patch feedback on WXO thread: %s", exc)
+            return {"status": "ok", "synced": False}
 
     @app.post("/api/chat")
     async def chat(request: Request, body: ChatRequestBody) -> Any:

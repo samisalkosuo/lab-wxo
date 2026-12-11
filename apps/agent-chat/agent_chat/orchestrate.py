@@ -101,6 +101,68 @@ class OrchestrateClient:
             f"{self.base_url}{path}", method=method, body=body, retries=retries
         )
 
+    def patch_message_feedback(
+        self, thread_id: str, message_id: str | None, is_positive: bool | None
+    ) -> Any:
+        """Send feedback for a message in a thread.
+
+        Updates message_state on WXO via PATCH /v1/orchestrate/threads/{thread_id}/messages/{message_id}.
+        If message_id is not provided or fails, it targets the most recent assistant message in the thread.
+        """
+        target_message_id = message_id
+        if not target_message_id:
+            try:
+                messages = self.request_json(f"/v1/orchestrate/threads/{thread_id}/messages")
+                if isinstance(messages, list):
+                    assistant_msgs = [
+                        m for m in messages if isinstance(m, dict) and m.get("role") == "assistant"
+                    ]
+                    if assistant_msgs:
+                        target_message_id = assistant_msgs[-1].get("id")
+            except Exception as exc:
+                get_logger().debug("Could not list thread messages to resolve message ID: %s", exc)
+
+        if not target_message_id:
+            get_logger().debug("No target message found in thread %s for feedback", thread_id)
+            return None
+
+        payload = {
+            "message_state": {
+                "content": {
+                    "1": {
+                        "feedback": {
+                            "is_positive": is_positive,
+                        }
+                    }
+                }
+            }
+        }
+        try:
+            return self.request_json(
+                f"/v1/orchestrate/threads/{thread_id}/messages/{target_message_id}",
+                method="PATCH",
+                body=payload,
+            )
+        except Exception as exc:
+            # Fallback to resolving the latest assistant message ID from the thread
+            try:
+                messages = self.request_json(f"/v1/orchestrate/threads/{thread_id}/messages")
+                if isinstance(messages, list):
+                    assistant_msgs = [
+                        m for m in messages if isinstance(m, dict) and m.get("role") == "assistant"
+                    ]
+                    if assistant_msgs:
+                        latest_id = assistant_msgs[-1].get("id")
+                        if latest_id and latest_id != target_message_id:
+                            return self.request_json(
+                                f"/v1/orchestrate/threads/{thread_id}/messages/{latest_id}",
+                                method="PATCH",
+                                body=payload,
+                            )
+            except Exception:
+                pass
+            raise exc
+
 
 def agent_items(result: Any) -> list[dict]:
     """The list of agent records from a catalog response (a list or {"data": [...]})."""

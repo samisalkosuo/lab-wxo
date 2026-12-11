@@ -97,6 +97,7 @@ class ChatStreamParser:
     def __init__(self, session_id: str) -> None:
         self.session_id = session_id
         self.thread_id: str | None = None
+        self.message_id: str | None = None
         self.accumulated_text: str = ""
         self.emitted_delta: bool = False
         self.flow_blocked: bool = False
@@ -159,7 +160,15 @@ class ChatStreamParser:
         if not isinstance(parsed, dict):
             return []
 
-        # Extract thread ID if present in top-level or data
+        # Extract message ID and thread ID if present in top-level or data
+        mid = (
+            parsed.get("id")
+            or parsed.get("data", {}).get("id")
+            or parsed.get("data", {}).get("message_id")
+        )
+        if mid and isinstance(mid, str):
+            self.message_id = mid
+
         tid = parsed.get("thread_id") or parsed.get("data", {}).get("thread_id")
         if tid and isinstance(tid, str):
             self.thread_id = tid
@@ -208,7 +217,10 @@ class ChatStreamParser:
             events.append(
                 format_sse("notice", {"code": NOTICE_FLOW_RESET, "text": RESET_NOTICE_TEXT})
             )
-        events.append(format_sse("done", {"session_id": self.session_id}))
+        done_data: dict[str, Any] = {"session_id": self.session_id}
+        if self.message_id:
+            done_data["message_id"] = self.message_id
+        events.append(format_sse("done", done_data))
         return events
 
 

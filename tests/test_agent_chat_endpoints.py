@@ -144,7 +144,7 @@ def test_chat_streams_deltas_then_done_and_remembers_the_thread(client, app, str
     assert parse_sse(response.text) == [
         ("delta", {"text": "Hello"}),
         ("delta", {"text": " there"}),
-        ("done", {"session_id": "s1"}),
+        ("done", {"session_id": "s1", "message_id": "3"}),
     ]
     assert app.state.store.get_thread_id("s1") == "tid-999"
 
@@ -254,7 +254,7 @@ def test_stuck_flow_resets_the_thread_so_the_next_message_starts_fresh(client, a
     events = parse_sse(chat(client).text)
     assert ("notice", RESET_NOTICE) in events
     assert all(RESET_NOTICE_TEXT not in data["text"] for name, data in events if name == "delta")
-    assert events[-1] == ("done", {"session_id": "s1"})
+    assert events[-1] == ("done", {"session_id": "s1", "message_id": "1"})
     assert app.state.store.get_thread_id("s1") is None
 
     fresh = FakeStream(STREAM_LINES)
@@ -390,6 +390,44 @@ def test_reset_validates_the_session_id(client):
 
 def test_reset_of_an_unknown_session_is_ok(client):
     assert client.post("/api/session/reset", json={"session_id": "never-seen"}).status_code == 200
+
+
+# --- POST /api/feedback ------------------------------------------------------------------------
+
+
+def test_feedback_validates_the_session_id(client):
+    assert client.post("/api/feedback", json={"session_id": "  "}).status_code == 400
+    assert client.post("/api/feedback", json={}).status_code in (400, 422)
+
+
+def test_feedback_without_thread_or_message_id_returns_ok_unsynced(client):
+    response = client.post(
+        "/api/feedback", json={"session_id": "s1", "is_positive": True}
+    )
+    assert response.status_code == 200
+    assert response.json() == {"status": "ok", "synced": False}
+
+
+def test_feedback_with_active_thread_calls_orchestrate(client, app, orchestrate):
+    app.state.store.set_thread_id("s1", "tid-100")
+    response = client.post(
+        "/api/feedback",
+        json={"session_id": "s1", "message_id": "msg-1", "is_positive": True},
+    )
+    assert response.status_code == 200
+    assert response.json() == {"status": "ok", "synced": True}
+    orchestrate.patch_message_feedback.assert_called_once_with("tid-100", "msg-1", True)
+
+
+def test_feedback_handles_upstream_error_gracefully(client, app, orchestrate):
+    app.state.store.set_thread_id("s1", "tid-100")
+    orchestrate.patch_message_feedback.side_effect = RuntimeError("Upstream failed")
+    response = client.post(
+        "/api/feedback",
+        json={"session_id": "s1", "message_id": "msg-1", "is_positive": False},
+    )
+    assert response.status_code == 200
+    assert response.json() == {"status": "ok", "synced": False}
 
 
 # --- static files ------------------------------------------------------------------------------
