@@ -172,11 +172,24 @@ def agent_items(result: Any) -> list[dict]:
 
 @dataclass(frozen=True)
 class AgentInfo:
-    """One selectable agent: technical name, Orchestrate ID (server side only), display name."""
+    """One selectable agent: technical name, Orchestrate ID (server side only), display name.
+
+    `live_environment_id` is the ID of the agent's `live` environment ("" when it has none).
+    Chats run there so that the Home dashboard counts them and their feedback as live usage.
+    """
 
     name: str
     id: str
     display_name: str = ""
+    live_environment_id: str = ""
+
+
+def _live_environment_id(item: dict) -> str:
+    """ID of the `live` environment in an agent record, or "" when there is none."""
+    for env in item.get("environments") or []:
+        if isinstance(env, dict) and env.get("name") == "live" and env.get("id"):
+            return str(env["id"])
+    return ""
 
 
 def list_agents(client: OrchestrateClient) -> list[AgentInfo]:
@@ -203,6 +216,7 @@ def list_agents(client: OrchestrateClient) -> list[AgentInfo]:
             name=str(name),
             id=str(agent_id),
             display_name=display.strip() if isinstance(display, str) else "",
+            live_environment_id=_live_environment_id(item),
         )
     return sorted(agents.values(), key=lambda agent: (agent.name.lower(), agent.name))
 

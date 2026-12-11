@@ -1,4 +1,4 @@
-# Agent chat
+﻿# Agent chat
 
 Generic chat page for any agent of the watsonx Orchestrate instance in `env.cfg`, to demo
 external use of agents. It started as the public chat for the `cqa_citizen` agent (scenario
@@ -14,7 +14,7 @@ flowchart LR
     Browser[Carbon chat UI] -->|POST /api/chat| Server[FastAPI on 127.0.0.1]
     Server -->|SSE stream| Browser
     Server -->|API key to bearer token| IAM[IBM IAM or MCSP]
-    Server -->|chat completions, thread id| WXO[watsonx Orchestrate]
+    Server -->|run stream, live environment, thread id| WXO[watsonx Orchestrate]
     WXO --> Agent[selected agent]
 ```
 
@@ -114,6 +114,14 @@ API key and tokens are never printed or logged.
   the name to an ID with its own catalog of the instance. Agent IDs are never sent to the browser
   or accepted from it; an unknown name gets HTTP 400.
 
+## Live environment and feedback
+
+Chats run through `POST /v1/orchestrate/runs/stream` in the agent's **`live` environment** (an agent
+without a live environment runs as its draft). That is what makes the WXO Home dashboard count the
+chat as live usage and show its thumbs up/down feedback under the **Live agents only** filter. The
+older `chat/completions` endpoint cannot be pointed at an environment, and its feedback only showed
+under "all environments". The same applies to [`traffic-gen`](../../traffic-gen/README.md).
+
 ## Known limits
 
 - Conversation threads are held in memory. After a server restart an old conversation in the
@@ -192,7 +200,7 @@ web/
     fi.properties  Finnish translations
     sv.properties  Swedish translations
 scripts/
-  probe_chat.py    live probe of the chat completions stream (needs a real instance)
+  probe_chat.py    live probe of the older chat completions stream (needs a real instance)
 ```
 
 ## Translations

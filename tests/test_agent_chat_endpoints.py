@@ -1,4 +1,4 @@
-"""HTTP endpoints of the agent chat app through FastAPI's TestClient.
+﻿"""HTTP endpoints of the agent chat app through FastAPI's TestClient.
 
 The Orchestrate client and the upstream stream are mocked: no network, no login, no env.cfg.
 The module is skipped when FastAPI or httpx (needed by TestClient) is not installed; install
@@ -30,9 +30,18 @@ from wxodemo.config import Config  # noqa: E402
 
 AGENT_ID = "agent-123"
 OTHER_AGENT_ID = "agent-456"
+LIVE_ENV_ID = "env-live-123"
 AGENT_LIST = [
     {"name": "rr_qa", "id": OTHER_AGENT_ID, "display_name": "RR QA"},
-    {"name": "cqa_citizen", "id": AGENT_ID, "display_name": "cqa_citizen"},
+    {
+        "name": "cqa_citizen",
+        "id": AGENT_ID,
+        "display_name": "cqa_citizen",
+        "environments": [
+            {"name": "draft", "id": "env-draft-123"},
+            {"name": "live", "id": LIVE_ENV_ID},
+        ],
+    },
     {"name": "Zebra", "id": "agent-z", "display_name": "Zebra"},
     {"name": "hidden_one", "id": "agent-h", "hidden": True},
 ]
@@ -160,6 +169,16 @@ def test_chat_calls_upstream_with_the_server_side_agent_and_token(client, stream
     assert call["thread_id"] is None
 
 
+def test_chat_runs_in_the_live_environment_of_the_agent(client, stream):
+    chat(client)
+    assert stream.calls[0]["environment_id"] == LIVE_ENV_ID
+
+
+def test_agent_without_a_live_environment_runs_without_one(client, stream):
+    chat(client, agent="rr_qa")
+    assert stream.calls[0]["environment_id"] is None
+
+
 def test_agent_id_cannot_be_chosen_by_the_client(client, stream):
     response = chat(client, agent_id="evil-agent")
     assert response.status_code == 200
@@ -254,7 +273,8 @@ def test_stuck_flow_resets_the_thread_so_the_next_message_starts_fresh(client, a
     events = parse_sse(chat(client).text)
     assert ("notice", RESET_NOTICE) in events
     assert all(RESET_NOTICE_TEXT not in data["text"] for name, data in events if name == "delta")
-    assert events[-1] == ("done", {"session_id": "s1", "message_id": "1"})
+    # a run-stream event has no message ID of its own: the top-level "id" is only the position
+    assert events[-1] == ("done", {"session_id": "s1"})
     assert app.state.store.get_thread_id("s1") is None
 
     fresh = FakeStream(STREAM_LINES)

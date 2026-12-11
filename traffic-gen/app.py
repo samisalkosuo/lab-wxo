@@ -16,6 +16,10 @@ Environment variables:
   AGENT_FILTER           optional  comma-separated agent names to restrict the pool
   WXO_ENVIRONMENT        optional  live (default) or draft; runs are sent to this agent environment.
                                    The Home dashboard counts live usage only.
+  FEEDBACK_ENABLED       optional  true (default) or false; send synthetic thumbs up/down after
+                                   completed runs.
+  FEEDBACK_RATE_PERCENT  optional  share of completed runs that get feedback, 0-100, default 35.
+                                   The thumbs-up share per agent comes from traffic-gen/feedback.yaml.
 
 Stdlib only — no third-party packages required.
 """
@@ -44,9 +48,16 @@ IAM_URL = "https://iam.cloud.ibm.com/identity/token"
 MCSP_URL = "https://iam.platform.saas.ibm.com/saas/v1/auth/token"
 USER_AGENT = "wxo-traffic-gen/1.0"
 TOKEN_TTL = 50 * 60        # re-fetch token after 50 minutes (expires at ~60 min)
-POLL_INTERVAL = 5          # seconds between run-status polls
-POLL_TIMEOUT = 180         # seconds before giving up on a non-flow run
-TERMINAL_STATUSES = {"completed", "failed", "cancelled", "error", "stopped"}
+POLL_TIMEOUT = 180         # seconds the run stream may stay open for a non-flow run
+# Run-stream events that end a run, and the status logged for each.
+RUN_END_EVENTS = {
+    "run.completed": "completed",
+    "run.failed": "failed",
+    "run.cancelled": "cancelled",
+    "run.expired": "expired",
+}
+DEFAULT_FEEDBACK_RATE_PERCENT = 62.3 #35.0
+DEFAULT_POSITIVE_PERCENT = 73.5   # thumbs-up share for agents not listed in feedback.yaml
 
 
 # ---------------------------------------------------------------------------
@@ -76,6 +87,21 @@ class PoolEntry:
     flow_triggering: bool
     prompts: list[str]
     environment_id: str | None = None  # None = omit from the run (WXO targets the draft agent)
+
+
+@dataclass
+class FeedbackConfig:
+    """When to rate a completed run and how often the rating is a thumbs-up."""
+    rate_percent: float = DEFAULT_FEEDBACK_RATE_PERCENT
+    positive_percent: dict[str, float] = field(default_factory=dict)  # per agent name
+    default_positive_percent: float = DEFAULT_POSITIVE_PERCENT
+
+    def decide(self, agent_name: str) -> bool | None:
+        """None = no feedback for this run, True = thumbs-up, False = thumbs-down."""
+        if random.random() * 100 >= self.rate_percent:
+            return None
+        positive = self.positive_percent.get(agent_name, self.default_positive_percent)
+        return random.random() * 100 < positive
 
 
 # ---------------------------------------------------------------------------
@@ -235,6 +261,43 @@ class Api:
                     time.sleep(attempt + 1)
         raise RuntimeError(f"Request failed after {retries} attempts ({url}): {last_exc}")
 
+    def stream(self, url: str, body: dict, *, timeout: float = POLL_TIMEOUT + 10) -> list[dict]:
+        """POST and read a whole server-sent-event stream; return its JSON events in order.
+
+        The POST is never retried (it would start a second run), except once after a 401.
+        """
+        data = json.dumps(body).encode("utf-8")
+        for attempt in range(2):
+            headers = self._headers()
+            headers["Accept"] = "text/event-stream"
+            req = urllib.request.Request(url, data=data, headers=headers, method="POST")
+            try:
+                with urllib.request.urlopen(req, timeout=timeout) as resp:  # noqa: S310
+                    raw = resp.read().decode("utf-8", errors="replace")
+                break
+            except urllib.error.HTTPError as exc:
+                if exc.code == 401 and attempt == 0:
+                    self._tokens.refresh()
+                    continue
+                detail = exc.read().decode("utf-8", errors="replace")
+                raise RuntimeError(f"HTTP {exc.code} POST {url}: {detail}") from exc
+            except (urllib.error.URLError, http.client.HTTPException, OSError) as exc:
+                raise RuntimeError(f"Stream request failed ({url}): {exc}") from exc
+        events: list[dict] = []
+        for line in raw.splitlines():
+            line = line.strip()
+            if line.startswith("data:"):
+                line = line[5:].strip()
+            if not line.startswith("{"):
+                continue
+            try:
+                event = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(event, dict):
+                events.append(event)
+        return events
+
 
 # ---------------------------------------------------------------------------
 # Minimal YAML reader (stdlib only)
@@ -347,6 +410,43 @@ def _load_standalone_prompts(repo_root: Path) -> dict[str, list[str]]:
                 prompt = prompt[1:-1]
             result[current_key].append(prompt)
     return result
+
+
+def _percent(value: Any, label: str) -> float | None:
+    """Parse a 0-100 percentage; warn and return None when it is not valid."""
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        number = -1.0
+    if not 0.0 <= number <= 100.0:
+        _warn(f"{label}: '{value}' is not a number between 0 and 100; ignoring.")
+        return None
+    return number
+
+
+def load_feedback_config(repo_root: Path, rate_percent: float) -> FeedbackConfig:
+    """Read traffic-gen/feedback.yaml ('agent: thumbs-up percent', plus 'default')."""
+    config = FeedbackConfig(rate_percent=rate_percent)
+    for candidate in (
+        Path(__file__).parent / "feedback.yaml",
+        repo_root / "traffic-gen" / "feedback.yaml",
+    ):
+        if candidate.is_file():
+            feedback_file = candidate
+            break
+    else:
+        _warn(f"feedback.yaml not found; every agent uses {DEFAULT_POSITIVE_PERCENT:g}% thumbs-up.")
+        return config
+
+    for name, value in _read_yaml_simple(feedback_file).items():
+        percent = _percent(value, f"{feedback_file.name} '{name}'")
+        if percent is None:
+            continue
+        if name == "default":
+            config.default_positive_percent = percent
+        else:
+            config.positive_percent[name] = percent
+    return config
 
 
 def discover_agents(repo_root: Path, agent_filter: list[str]) -> list[AgentSpec]:
@@ -512,51 +612,86 @@ def resolve_pool(
 # Sending a prompt
 # ---------------------------------------------------------------------------
 
-def send_prompt(api: Api, base_url: str, entry: PoolEntry, user: str | None = None) -> None:
+def send_feedback(api: Api, base_url: str, thread_id: str, is_positive: bool) -> str:
+    """Rate the last assistant message of a thread. Returns '+thumbs-up' / '+thumbs-down' or an error note.
+
+    Same call as apps/agent-chat (OrchestrateClient.patch_message_feedback): the last assistant
+    message of the thread is looked up and rated.
+    Never raises: a failed rating must not disturb the scheduler.
+    """
+    thread_url = f"{base_url.rstrip('/')}/v1/orchestrate/threads/{thread_id}/messages"
+    try:
+        messages = api.request(thread_url)
+        if isinstance(messages, dict):
+            messages = messages.get("data", [])
+        assistant = [m for m in messages if isinstance(m, dict) and m.get("role") == "assistant"]
+        if not assistant or not assistant[-1].get("id"):
+            return " (feedback skipped: no assistant message)"
+        message = assistant[-1]
+        content = message.get("content")
+        first = content[0] if isinstance(content, list) and content and isinstance(content[0], dict) else {}
+        content_key = str(first.get("id") or "1")
+        payload = {"message_state": {"content": {content_key: {"feedback": {"is_positive": is_positive}}}}}
+        api.request(f"{thread_url}/{message['id']}", method="PATCH", body=payload)
+    except Exception as exc:  # noqa: BLE001
+        return f" (feedback failed: {exc})"
+    return "  +thumbs-up" if is_positive else "  +thumbs-down"
+
+
+def send_prompt(
+    api: Api,
+    base_url: str,
+    entry: PoolEntry,
+    user: str | None = None,
+    feedback: FeedbackConfig | None = None,
+) -> None:
     prompt = random.choice(entry.prompts)
     short = prompt[:80] + ("..." if len(prompt) > 80 else "")
     label = f"{entry.name:<30}  \"{short}\""
     if user:
         label = f"[{user}] {label}"
 
-    url = f"{base_url.rstrip('/')}/v1/orchestrate/runs"
     body: dict[str, Any] = {
         "message": {"role": "user", "content": prompt},
         "agent_id": entry.agent_id,
     }
     if entry.environment_id:
         body["environment_id"] = entry.environment_id
-    try:
-        resp = api.request(url, method="POST", body=body)
-    except RuntimeError as exc:
-        _log(f"{label}  → ERROR: {exc}")
-        return
 
-    run_id = resp.get("run_id") if isinstance(resp, dict) else None
-
-    if entry.flow_triggering or not run_id:
+    if entry.flow_triggering:
+        # Fire-and-forget: the run blocks on a human approval form, so do not wait for it.
+        try:
+            api.request(f"{base_url.rstrip('/')}/v1/orchestrate/runs", method="POST", body=body)
+        except RuntimeError as exc:
+            _log(f"{label}  → ERROR: {exc}")
+            return
         _log(f"{label}  → sent (fire-and-forget)")
         return
 
-    # Poll for completion.
-    poll_url = f"{base_url.rstrip('/')}/v1/orchestrate/runs/{run_id}"
+    # Run stream: it accepts the live environment, saves a trace with the answer (the Home
+    # dashboard needs it to count feedback) and ends when the run ends.
+    stream_url = f"{base_url.rstrip('/')}/v1/orchestrate/runs/stream?stream_timeout={POLL_TIMEOUT * 1000}"
     start = time.monotonic()
-    while True:
-        elapsed = time.monotonic() - start
-        if elapsed >= POLL_TIMEOUT:
-            _log(f"{label}  → timeout after {int(elapsed)}s")
-            return
-        time.sleep(POLL_INTERVAL)
-        try:
-            status_resp = api.request(poll_url)
-        except RuntimeError as exc:
-            _log(f"{label}  → ERROR polling: {exc}")
-            return
-        status = (status_resp.get("status") or "").lower() if isinstance(status_resp, dict) else ""
-        if status in TERMINAL_STATUSES:
-            elapsed_total = int(time.monotonic() - start)
-            _log(f"{label}  → {status} ({elapsed_total}s)")
-            return
+    try:
+        events = api.stream(stream_url, body)
+    except RuntimeError as exc:
+        _log(f"{label}  → ERROR: {exc}")
+        return
+    elapsed_total = int(time.monotonic() - start)
+
+    status = "incomplete"
+    thread_id = None
+    for event in events:
+        data = event.get("data") if isinstance(event.get("data"), dict) else {}
+        thread_id = thread_id or data.get("thread_id")
+        status = RUN_END_EVENTS.get(event.get("event"), status)
+
+    suffix = ""
+    if status == "completed" and feedback is not None:
+        is_positive = feedback.decide(entry.name)
+        if is_positive is not None and thread_id:
+            suffix = send_feedback(api, base_url, thread_id, is_positive)
+    _log(f"{label}  → {status} ({elapsed_total}s){suffix}")
 
 
 # ---------------------------------------------------------------------------
@@ -588,6 +723,14 @@ def main() -> None:
     environment = os.environ.get("WXO_ENVIRONMENT", "live").strip().lower() or "live"
     agent_filter_raw = os.environ.get("AGENT_FILTER", "")
     agent_filter = [n.strip() for n in agent_filter_raw.split(",") if n.strip()] if agent_filter_raw else []
+    feedback_enabled = os.environ.get("FEEDBACK_ENABLED", "true").strip().lower() not in (
+        "false", "0", "no", "off"
+    )
+    feedback_rate = DEFAULT_FEEDBACK_RATE_PERCENT
+    rate_raw = os.environ.get("FEEDBACK_RATE_PERCENT", "").strip()
+    if rate_raw:
+        parsed_rate = _percent(rate_raw, "FEEDBACK_RATE_PERCENT")
+        feedback_rate = parsed_rate if parsed_rate is not None else DEFAULT_FEEDBACK_RATE_PERCENT
 
     keys_file = os.environ.get("WXO_API_KEYS_FILE", "").strip()
 
@@ -611,6 +754,17 @@ def main() -> None:
     _log(f"WXO URL:   {base_url}")
     _log(f"Interval:  {interval_minutes} min/window (random offset each window)")
     _log(f"Target environment: {environment}")
+
+    feedback: FeedbackConfig | None = None
+    if feedback_enabled:
+        feedback = load_feedback_config(repo_root, feedback_rate)
+        _log(
+            f"Feedback: on, {feedback.rate_percent:g}% of completed runs; thumbs-up share "
+            f"default {feedback.default_positive_percent:g}%"
+            + "".join(f", {n} {p:g}%" for n, p in sorted(feedback.positive_percent.items()))
+        )
+    else:
+        _log("Feedback: off")
 
     specs = discover_agents(repo_root, agent_filter)
     if not specs:
@@ -683,7 +837,7 @@ def main() -> None:
         entry = random.choice(pool)
         user = random.choice(users)
         try:
-            send_prompt(apis[user], base_url, entry, user if multi_user else None)
+            send_prompt(apis[user], base_url, entry, user if multi_user else None, feedback)
         except Exception as exc:  # noqa: BLE001
             _log(f"Unexpected error: {exc}")
 

@@ -1,4 +1,4 @@
-"""TokenProvider refresh, OrchestrateClient and agent resolution (no network, no login)."""
+﻿"""TokenProvider refresh, OrchestrateClient and agent resolution (no network, no login)."""
 
 import base64
 import json
@@ -250,6 +250,26 @@ def test_list_agents_sorts_case_insensitively_and_skips_hidden_and_incomplete_it
     assert [a.name for a in agents] == ["a_second", "Alpha", "b_agent"]
     assert [a.display_name for a in agents] == ["", "", "Bee"]
     assert [a.id for a in agents] == ["3", "1", "2"]
+
+
+def test_list_agents_reads_the_live_environment_id():
+    client = FakeClient(
+        [
+            {
+                "name": "with_live",
+                "id": "1",
+                "environments": [
+                    {"name": "draft", "id": "env-d"},
+                    {"name": "live", "id": "env-l"},
+                ],
+            },
+            {"name": "draft_only", "id": "2", "environments": [{"name": "draft", "id": "env-d2"}]},
+            {"name": "no_envs", "id": "3"},
+            {"name": "junk_envs", "id": "4", "environments": ["live", {"name": "live"}, None]},
+        ]
+    )
+    live = {a.name: a.live_environment_id for a in list_agents(client)}
+    assert live == {"with_live": "env-l", "draft_only": "", "no_envs": "", "junk_envs": ""}
 
 
 def test_list_agents_hides_upstream_details_when_the_catalog_call_fails():

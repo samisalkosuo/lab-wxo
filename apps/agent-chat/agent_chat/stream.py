@@ -1,4 +1,9 @@
-"""SSE parser and event streaming for watsonx Orchestrate chat completions.
+"""SSE parser and event streaming for the watsonx Orchestrate run stream.
+
+The chat uses `POST /v1/orchestrate/runs/stream`, which accepts the agent's `live` environment
+(so the Home dashboard counts chats and their feedback as live usage) and saves a trace with the
+answer. Upstream lines are `{"id", "event", "data"}` events: `message.delta` carries the text,
+`message.created` the answer's message ID.
 
 Translates upstream Orchestrate streaming lines into minimal browser SSE events:
 - `event: delta` with `data: {"text": "..."}`
@@ -160,30 +165,36 @@ class ChatStreamParser:
         if not isinstance(parsed, dict):
             return []
 
-        # Extract message ID and thread ID if present in top-level or data
-        mid = (
-            parsed.get("id")
-            or parsed.get("data", {}).get("id")
-            or parsed.get("data", {}).get("message_id")
-        )
+        data = parsed.get("data") if isinstance(parsed.get("data"), dict) else {}
+        event = parsed.get("event")
+
+        # Extract message ID and thread ID if present in top-level or data. On run-stream events
+        # the top-level "id" is the stream position, not a message, so only data.message_id counts.
+        if event is not None:
+            mid = data.get("message_id")
+        else:
+            mid = parsed.get("id") or data.get("id") or data.get("message_id")
         if mid and isinstance(mid, str):
             self.message_id = mid
 
-        tid = parsed.get("thread_id") or parsed.get("data", {}).get("thread_id")
+        tid = parsed.get("thread_id") or data.get("thread_id")
         if tid and isinstance(tid, str):
             self.thread_id = tid
 
         # A flow is waiting for user input (async flows end the stream with this event)
-        if parsed.get("event") == "flow.slot.listen":
+        if event == "flow.slot.listen":
             self._form_seen = True
 
         # Check for upstream errors
-        if parsed.get("event") == "error" or "error" in parsed:
+        if event in ("error", "run.failed") or "error" in parsed:
             err_msg = str(parsed.get("error") or parsed.get("data") or "Upstream error")
             get_logger().debug("Upstream error in stream: %s", err_msg)
             raise OrchestrateStreamError("Upstream stream reported an error.")
 
         events: list[str] = []
+        if event == "message.delta" and isinstance(data.get("delta"), dict):
+            events.extend(self._emit_content(data["delta"].get("content")))
+
         choices = parsed.get("choices")
         if isinstance(choices, list) and choices:
             for choice in choices:
@@ -198,9 +209,9 @@ class ChatStreamParser:
                 if isinstance(message, dict) and not self.emitted_delta:
                     events.extend(self._emit_content(message.get("content")))
 
-        # Also inspect data.message.content (e.g. run.step / thread.message.completed)
+        # Also inspect data.message.content (e.g. message.created / thread.message.completed)
         if not self.emitted_delta:
-            data_msg = parsed.get("data", {}).get("message")
+            data_msg = data.get("message")
             if isinstance(data_msg, dict):
                 events.extend(self._emit_content(data_msg.get("content")))
 
@@ -231,22 +242,29 @@ def iter_orchestrate_stream(
     message: str,
     *,
     thread_id: str | None = None,
+    environment_id: str | None = None,
     timeout: float = 60.0,
 ) -> Iterator[str]:
-    """Open a streaming POST request to Orchestrate and yield raw lines."""
-    url = f"{base_url.rstrip('/')}/v1/orchestrate/{agent_id}/chat/completions"
+    """Open a streaming POST request to the Orchestrate run stream and yield raw lines.
+
+    `environment_id` selects the agent environment (the `live` one); None runs the draft agent.
+    `thread_id` continues an existing conversation.
+    """
+    url = f"{base_url.rstrip('/')}/v1/orchestrate/runs/stream"
     headers = {
         "Authorization": f"Bearer {token}",
         "Content-Type": "application/json",
         "Accept": "text/event-stream",
     }
-    if thread_id:
-        headers["X-IBM-THREAD-ID"] = thread_id
 
-    body = {
-        "messages": [{"role": "user", "content": message}],
-        "stream": True,
+    body: dict[str, Any] = {
+        "message": {"role": "user", "content": message},
+        "agent_id": agent_id,
     }
+    if environment_id:
+        body["environment_id"] = environment_id
+    if thread_id:
+        body["thread_id"] = thread_id
     data = json.dumps(body).encode("utf-8")
     req = urllib.request.Request(url, data=data, headers=headers, method="POST")
 

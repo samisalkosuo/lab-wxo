@@ -1,0 +1,12 @@
+# Share of thumbs-up (percent, 0-100) per agent for the synthetic feedback that the
+# traffic generator sends after a completed run. The share of runs that get feedback at all
+# is set with FEEDBACK_RATE_PERCENT (default 35); FEEDBACK_ENABLED=false turns feedback off.
+# Agents that are not listed use 'default'. These are demo-tuning values, not benchmarks.
+default: 75
+hello_world: 90
+document_classifier: 85
+information_redactor: 80
+metadata_extractor: 75
+priority_assessor: 70
+translator: 85
+travel_rules_qa: 75

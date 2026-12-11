@@ -196,6 +196,7 @@ def create_app(
                     token=client.bearer_token(),
                     message=message,
                     thread_id=thread_id,
+                    environment_id=agent.live_environment_id or None,
                 ):
                     for event in parser.feed_line(line):
                         yield event

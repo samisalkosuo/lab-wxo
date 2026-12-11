@@ -33,6 +33,7 @@ WORKDIR /app
 # Application source and standalone prompt config.
 COPY traffic-gen/app.py     /app/app.py
 COPY traffic-gen/prompts.yaml /app/prompts.yaml
+COPY traffic-gen/feedback.yaml /app/feedback.yaml
 
 # Scenario manifests — app reads smoke_agent, flows, and agents[] from these.
 # Every scenarios/*/scenario.yaml is included. Adding a new scenario and

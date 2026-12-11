@@ -1,4 +1,4 @@
-# WXO Traffic Generator
+﻿# WXO Traffic Generator
 
 Standalone containerised Python application that periodically calls deployed watsonx Orchestrate
 agents via the REST API to generate realistic usage data on a WXO instance.
@@ -39,15 +39,17 @@ window 02:00 → fires at 02:54
 window 03:00 → fires at 03:38
 ```
 
-Each iteration picks an agent and a prompt at random from the active pool, POSTs to the WXO
-run API (targeting the agent's `live` environment by default), and logs the result to stdout.
+Each iteration picks an agent and a prompt at random from the active pool, starts a run through the WXO
+run stream `POST /v1/orchestrate/runs/stream` (targeting the agent's `live` environment by default),
+and logs the result to stdout.
 Errors are printed but never stop the loop.
 
 **Flow-triggering agents** (those whose scenario defines approval flows) are sent via
 fire-and-forget: the request is sent but the app does not wait for the run to complete,
 because those runs block on a human approval form.
 
-All other agents are polled until the run reaches a terminal status or a 3-minute timeout.
+For all other agents the generator reads the run stream until the run ends (completed, failed or
+cancelled), with a 3-minute limit.
 
 ---
 
@@ -74,6 +76,8 @@ All other agents are polled until the run reaches a terminal status or a 3-minut
 | `AGENT_FILTER` | no | _(all)_ | Comma-separated agent names to restrict the pool, e.g. `incident_triage,hello_world` |
 | `WXO_ENVIRONMENT` | no | `live` | Agent environment that runs are sent to: `live` or `draft`. See below |
 | `WXO_API_KEYS_FILE` | no | _(unset)_ | Path inside the container to a CSV of extra users (`user,api_key`). See "Multiple users" below |
+| `FEEDBACK_ENABLED` | no | `true` | Set to `false` to stop sending synthetic thumbs up/down. See "Synthetic feedback" below |
+| `FEEDBACK_RATE_PERCENT` | no | `35` | Share of completed runs (0-100) that get a thumbs up/down |
 
 ### Why `live` is the default
 
@@ -113,6 +117,29 @@ bob,<bob-api-key>
 `python wxodemo.py traffic start` / `redeploy` mount `api-keys.csv` read-only at `/app/api-keys.csv` and set
 `WXO_API_KEYS_FILE` automatically when the file exists. The CSV is never copied into the image.
 With a manual `docker run`, mount it yourself (see [Run](#run)).
+
+---
+
+## Synthetic feedback
+
+After a run reaches `completed`, the generator rates the agent's answer with a thumbs up or down for a
+share of runs, so the Feedback numbers on the Home dashboard are not empty. The ratings are **synthetic**:
+they say nothing about answer quality.
+
+- **How often:** `FEEDBACK_RATE_PERCENT` (default 35) of completed runs get a rating. Fire-and-forget
+  runs (approval flows) and runs that fail, are cancelled or time out get none.
+- **Thumbs-up share per agent:** read from [`feedback.yaml`](feedback.yaml) (`agent_name: percent`). Agents
+  that are not listed use `default`. With the shipped values about 78% of ratings are thumbs-up.
+- **Who rates:** the same user (API key) that made the run.
+- **Why the run stream:** a run started with the plain run API has no trace on its answer, and the Home
+  dashboard does not count the feedback of such a run. Runs started through the run stream do get a trace.
+- **How:** the generator reads the thread's messages and PATCHes `message_state.content.<id>.feedback.is_positive`
+  on the last assistant message, the same call as `apps/agent-chat`. Rating is best-effort: a failure is logged
+  and never stops the loop.
+- **Where to look:** the Home dashboard, with the **Live agents only** filter (the default `live` target).
+- **Turn it off:** `FEEDBACK_ENABLED=false`. After editing `feedback.yaml`, rebuild the image (`traffic redeploy`).
+
+Log lines for rated runs end with `+thumbs-up` or `+thumbs-down`.
 
 ---
 
@@ -255,7 +282,7 @@ No code changes needed.
 
 ```
 [2025-11-01T12:00:25Z] incident_triage                  "Investigate incident INC-1001 on the..."  → sent (fire-and-forget)
-[2025-11-01T12:01:01Z] translator                        "Translate 'Our quarterly results are i..."  → completed (38s)
+[2025-11-01T12:01:01Z] translator                        "Translate 'Our quarterly results are i..."  → completed (38s)  +thumbs-up
 [2025-11-01T12:02:54Z] hello_world                       "Hello"  → completed (4s)
 [2025-11-01T12:03:38Z] release_readiness                 "Is the release ready to ship?"  → completed (22s)
 [2025-11-01T12:04:15Z] document_classifier               "Classify this customer ticket into [Bi..."  → error (timeout)

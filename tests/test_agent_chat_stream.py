@@ -1,4 +1,4 @@
-"""ChatStreamParser, SSE formatting and the generic error mapping (no network)."""
+﻿"""ChatStreamParser, SSE formatting and the generic error mapping (no network)."""
 
 import io
 import json
@@ -350,22 +350,97 @@ def capture_request(monkeypatch, lines=(b"line one\n", b"data: [DONE]\r\n")):
     return seen
 
 
-def test_request_targets_the_fixed_agent_and_starts_a_new_thread(monkeypatch):
+def test_request_targets_the_run_stream_and_starts_a_new_thread(monkeypatch):
     seen = capture_request(monkeypatch)
     lines = list(iter_orchestrate_stream("https://x.example/inst/1/", "agent-1", "tok", "Hello"))
     req = seen["req"]
     assert lines == ["line one", "data: [DONE]"]
-    assert req.full_url == "https://x.example/inst/1/v1/orchestrate/agent-1/chat/completions"
+    assert req.full_url == "https://x.example/inst/1/v1/orchestrate/runs/stream"
     assert req.get_method() == "POST"
     assert req.get_header("Authorization") == "Bearer tok"
     assert req.get_header("X-ibm-thread-id") is None
     assert json.loads(req.data) == {
-        "messages": [{"role": "user", "content": "Hello"}],
-        "stream": True,
+        "message": {"role": "user", "content": "Hello"},
+        "agent_id": "agent-1",
     }
 
 
-def test_request_continues_a_thread_with_the_thread_header(monkeypatch):
+def test_request_continues_a_thread_with_the_thread_id_in_the_body(monkeypatch):
     seen = capture_request(monkeypatch)
     list(iter_orchestrate_stream("https://x.example", "agent-1", "tok", "Hi", thread_id="t-77"))
-    assert seen["req"].get_header("X-ibm-thread-id") == "t-77"
+    assert json.loads(seen["req"].data)["thread_id"] == "t-77"
+    assert seen["req"].get_header("X-ibm-thread-id") is None
+
+
+def test_request_runs_in_the_given_environment(monkeypatch):
+    seen = capture_request(monkeypatch)
+    list(
+        iter_orchestrate_stream(
+            "https://x.example", "agent-1", "tok", "Hi", environment_id="env-live"
+        )
+    )
+    assert json.loads(seen["req"].data)["environment_id"] == "env-live"
+
+
+# --- run-stream events -------------------------------------------------------------------------
+
+
+def run_event(event, **data):
+    return json.dumps({"id": "1796990079664-3", "event": event, "data": data})
+
+
+def test_run_stream_message_deltas_become_delta_events():
+    parser = ChatStreamParser("s1")
+    first = run_event(
+        "message.delta",
+        thread_id="t-1",
+        delta={"role": "assistant", "content": [{"id": "1", "response_type": "text", "text": "Here"}]},
+    )
+    second = run_event(
+        "message.delta",
+        thread_id="t-1",
+        delta={"role": "assistant", "content": [{"id": "1", "response_type": "text", "text": " you go"}]},
+    )
+    assert texts(parser.feed_line(first) + parser.feed_line(second)) == ["Here", " you go"]
+    assert parser.thread_id == "t-1"
+    assert parser.accumulated_text == "Here you go"
+
+
+def test_run_stream_message_id_comes_from_message_created_not_the_stream_position():
+    parser = ChatStreamParser("s1")
+    parser.feed_line(run_event("run.started", thread_id="t-1", run_id="r-1"))
+    assert parser.message_id is None  # the top-level "id" is only the stream position
+    parser.feed_line(run_event("message.created", thread_id="t-1", message_id="msg-9"))
+    assert parse_sse("".join(parser.finish())) == [
+        ("done", {"session_id": "s1", "message_id": "msg-9"})
+    ]
+
+
+def test_run_stream_message_created_is_not_repeated_after_deltas():
+    parser = ChatStreamParser("s1")
+    delta = run_event(
+        "message.delta", delta={"role": "assistant", "content": [{"response_type": "text", "text": "Hi"}]}
+    )
+    created = run_event(
+        "message.created",
+        message_id="msg-9",
+        message={"content": [{"response_type": "text", "text": "Hi"}]},
+    )
+    assert texts(parser.feed_line(delta) + parser.feed_line(created)) == ["Hi"]
+
+
+def test_run_stream_message_created_is_used_when_no_delta_arrived():
+    parser = ChatStreamParser("s1")
+    created = run_event(
+        "message.created",
+        message_id="msg-9",
+        message={"content": [{"response_type": "text", "text": "Whole answer"}]},
+    )
+    assert texts(parser.feed_line(created)) == ["Whole answer"]
+
+
+def test_run_stream_failed_run_raises_a_generic_error():
+    parser = ChatStreamParser("s1")
+    with pytest.raises(OrchestrateStreamError) as err:
+        parser.feed_line(run_event("run.failed", detail="secret-upstream-detail-xyz"))
+    assert "secret-upstream-detail-xyz" not in str(err.value)
