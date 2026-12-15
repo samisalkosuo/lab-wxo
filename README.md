@@ -1,6 +1,6 @@
 # watsonx Orchestrate Lab
 
-Sample agents, tools, knowledge bases and approval flows for **IBM watsonx Orchestrate (WXO)**, plus the tooling to deploy them into your own WXO instance with one command.
+Sample agents, tools, knowledge bases and approval flows for **[IBM watsonx Orchestrate (WXO)](https://www.ibm.com/products/watsonx-orchestrate)**, plus the tooling to deploy them into your own WXO instance with one command.
 
 The repo is built for two purposes:
 
@@ -16,7 +16,7 @@ All business data in this repo is mock or synthetic. Nothing connects to an exte
 | Requirement | Details |
 |---|---|
 | Python | 3.11 or later. Developed and used on Python 3.14. |
-| watsonx Orchestrate instance | A SaaS instance you can import agents into, plus its **API key** and **instance URL**. Consult the watsonx Orchestrate documentation to create the key and find the URL. <!-- TODO: add step-by-step instructions for finding the API key and URL --> |
+| watsonx Orchestrate instance | A SaaS instance you can import agents into, plus its **API key** and **instance URL**. Consult the [watsonx Orchestrate](https://www.ibm.com/products/watsonx-orchestrate) documentation to create the key and find the URL. <!-- TODO: add step-by-step instructions for finding the API key and URL --> |
 | LLM `groq/openai/gpt-oss-120b` | Every agent uses this model, so your instance must offer it. Check with `orchestrate models list` once the ADK is installed (step 2 below). |
 | Embedding model `ibm/granite-embedding-278m-multilingual` | Only the `travel-request` scenario needs it, for its two knowledge bases. |
 | Git | To clone the repo. |
