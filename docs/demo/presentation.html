@@ -1685,31 +1685,34 @@
       // Check URL hash (e.g. #scenario/0/2 or #agent/1/0 or #home)
       if (window.location.hash && window.location.hash !== "#home" && window.location.hash !== "#") {
         const parts = window.location.hash.replace("#", "").split("/");
-        if (parts.length >= 3) {
+        if (parts.length >= 2) {
           const type = parts[0];
-          const itemIdx = parseInt(parts[1], 10);
-          const slIdx = parseInt(parts[2], 10);
-          if (type === "agent" && !isNaN(itemIdx) && itemIdx < agentsData.length) {
+          const rawId = parts[1];
+          const slIdx = parts.length >= 3 ? parseInt(parts[2], 10) : 0;
+          
+          let resolvedScenarioIdx = parseInt(rawId, 10);
+          if (isNaN(resolvedScenarioIdx)) {
+            resolvedScenarioIdx = scenariosData.findIndex(s => s.id === rawId);
+          }
+
+          let resolvedAgentIdx = parseInt(rawId, 10);
+          if (isNaN(resolvedAgentIdx)) {
+            resolvedAgentIdx = agentsData.findIndex(a => a.id === rawId);
+          }
+
+          if (type === "agent" && resolvedAgentIdx >= 0 && resolvedAgentIdx < agentsData.length) {
             currentType = "agent";
-            currentAgentIdx = itemIdx;
-            if (!isNaN(slIdx) && slIdx < agentsData[itemIdx].slides.length) currentSlideIdx = slIdx;
-          } else if (type === "scenario" && !isNaN(itemIdx) && itemIdx < scenariosData.length) {
+            currentAgentIdx = resolvedAgentIdx;
+            if (!isNaN(slIdx) && slIdx < agentsData[resolvedAgentIdx].slides.length) currentSlideIdx = slIdx;
+          } else if (type === "scenario" && resolvedScenarioIdx >= 0 && resolvedScenarioIdx < scenariosData.length) {
             currentType = "scenario";
-            currentScenarioIdx = itemIdx;
-            if (!isNaN(slIdx) && slIdx < scenariosData[itemIdx].slides.length) currentSlideIdx = slIdx;
+            currentScenarioIdx = resolvedScenarioIdx;
+            if (!isNaN(slIdx) && slIdx < scenariosData[resolvedScenarioIdx].slides.length) currentSlideIdx = slIdx;
             // e.g. #scenario/3/5/script/2 restores the full script view of scene index 2
-            const sceneNo = parseInt(parts[4], 10);
-            if (parts[3] === "script" && !isNaN(sceneNo) && isPromptsSlide(scenariosData[itemIdx], currentSlideIdx)) {
+            const sceneNo = parts[4] ? parseInt(parts[4], 10) : NaN;
+            if (parts[3] === "script" && !isNaN(sceneNo) && isPromptsSlide(scenariosData[resolvedScenarioIdx], currentSlideIdx)) {
               scriptScene = sceneNo;
             }
-          }
-        } else if (parts.length === 2) {
-          const sIdx = parseInt(parts[0], 10);
-          const slIdx = parseInt(parts[1], 10);
-          if (!isNaN(sIdx) && sIdx < scenariosData.length) {
-            currentType = "scenario";
-            currentScenarioIdx = sIdx;
-            if (!isNaN(slIdx) && slIdx < scenariosData[currentScenarioIdx].slides.length) currentSlideIdx = slIdx;
           }
         }
       } else {
