@@ -369,6 +369,183 @@
       max-width: 780px;
     }
 
+    /* Architecture Diagram Section */
+    .arch-container {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      padding: 32px 28px;
+      margin-top: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .arch-row-ingress {
+      display: grid;
+      grid-template-columns: 1fr auto 2fr;
+      align-items: center;
+      gap: 16px;
+    }
+
+    .arch-box {
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 18px 20px;
+      transition: var(--transition);
+    }
+
+    .arch-box:hover {
+      border-color: var(--border-strong);
+      background: var(--bg-card-hover);
+    }
+
+    .arch-box-blue {
+      border-color: rgba(15, 98, 254, 0.4);
+      background: rgba(15, 98, 254, 0.05);
+    }
+
+    .arch-box-blue:hover {
+      border-color: var(--accent-blue);
+      background: rgba(15, 98, 254, 0.1);
+    }
+
+    .arch-box-purple {
+      border-color: rgba(138, 63, 252, 0.4);
+      background: rgba(138, 63, 252, 0.05);
+    }
+
+    .arch-box-purple:hover {
+      border-color: var(--accent-purple);
+      background: rgba(138, 63, 252, 0.1);
+    }
+
+    .arch-box-teal {
+      border-color: rgba(0, 157, 154, 0.4);
+      background: rgba(0, 157, 154, 0.05);
+    }
+
+    .arch-box-teal:hover {
+      border-color: var(--accent-teal);
+      background: rgba(0, 157, 154, 0.1);
+    }
+
+    .arch-arrow {
+      font-size: 22px;
+      color: var(--accent-blue);
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      user-select: none;
+    }
+
+    .arch-num-badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 20px;
+      height: 20px;
+      border-radius: var(--radius-sm);
+      background: var(--accent-blue);
+      color: #fff;
+      font-size: 11px;
+      font-weight: 700;
+      margin-right: 8px;
+    }
+
+    .arch-num-badge.purple {
+      background: var(--accent-purple);
+    }
+
+    .arch-num-badge.teal {
+      background: var(--accent-teal);
+    }
+
+    .arch-header {
+      font-size: 15px;
+      font-weight: 700;
+      margin-bottom: 6px;
+      display: flex;
+      align-items: center;
+    }
+
+    .arch-desc {
+      font-size: 13px;
+      color: var(--text-secondary);
+      line-height: 1.45;
+    }
+
+    .arch-grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 16px;
+    }
+
+    .arch-grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 16px;
+    }
+
+    .arch-card-tag {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      margin-bottom: 6px;
+      display: inline-block;
+    }
+
+    .arch-card-tag.purple { color: var(--accent-purple); }
+    .arch-card-tag.blue { color: var(--accent-cyan); }
+    .arch-card-tag.teal { color: var(--accent-teal); }
+
+    .arch-outcomes-bar {
+      background: rgba(36, 161, 72, 0.08);
+      border: 1px solid rgba(36, 161, 72, 0.3);
+      border-radius: var(--radius-md);
+      padding: 14px 20px;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      font-size: 13px;
+      color: var(--text-primary);
+    }
+
+    .arch-outcomes-label {
+      font-weight: 700;
+      color: var(--accent-green);
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+      white-space: nowrap;
+    }
+
+    .arch-outcomes-text {
+      color: var(--text-secondary);
+      font-size: 13px;
+      line-height: 1.4;
+    }
+
+    .arch-outcomes-text strong {
+      color: var(--text-primary);
+    }
+
+    @media (max-width: 920px) {
+      .arch-row-ingress,
+      .arch-grid-3,
+      .arch-grid-2 {
+        grid-template-columns: 1fr;
+      }
+      .arch-arrow {
+        transform: rotate(90deg);
+        margin: 4px 0;
+      }
+    }
+
     /* Benefits Grid (3 Pillars) */
     .benefits-grid {
       display: grid;
@@ -1006,6 +1183,7 @@
         <span>IBM watsonx Orchestrate Lab</span>
       </a>
       <nav class="header-nav">
+        <a href="#architecture" class="nav-link">Architecture</a>
         <a href="#benefits" class="nav-link">Three Core Pillars</a>
         <a href="#bob-spotlight" class="nav-link">Building with Bob</a>
         <a href="#scenarios" class="nav-link">Scenario Catalog</a>
@@ -1062,6 +1240,104 @@
         <a href="#scenarios" class="btn btn-primary">Explore Scenario Catalog</a>
         <a href="demo/presentation.html" class="btn btn-secondary" target="_blank" rel="noopener">Launch Live Slide Decks ↗</a>
         <a href="https://github.com/samisalkosuo/lab-wxo" class="btn btn-ghost" target="_blank" rel="noopener">View Repository on GitHub</a>
+      </div>
+    </div>
+  </section>
+
+  <!-- Architecture Overview Section (Prominent Visualizer) -->
+  <section id="architecture" class="section">
+    <div class="container">
+      <div class="section-header">
+        <div class="section-tag">Platform Architecture</div>
+        <h2 class="section-title">One Control Plane Turns Scattered Agents into One System</h2>
+        <p class="section-desc">
+          How IBM watsonx Orchestrate routes user interactions, manages multi-agent reasoning, enforces enterprise policy controls, and integrates with backend data systems.
+        </p>
+      </div>
+
+      <div class="arch-container">
+        <!-- Ingress Row: Users & Channels -> Control Plane -->
+        <div class="arch-row-ingress">
+          <div class="arch-box arch-box-blue">
+            <div class="arch-header">
+              <span class="arch-num-badge">1</span>
+              <span>Users and Channels</span>
+            </div>
+            <div class="arch-desc">
+              Web Chat, HR Portals, IT Service Desk, Procurement, Sales Channels, and REST / SDK Clients.
+            </div>
+          </div>
+
+          <div class="arch-arrow">→</div>
+
+          <div class="arch-box arch-box-purple">
+            <div class="arch-header">
+              <span class="arch-num-badge purple">2</span>
+              <span>watsonx Orchestrate: Orchestration & Control Plane</span>
+            </div>
+            <div class="arch-desc">
+              One unified layer that routes work, maintains session context, manages multi-agent state, and enforces governance controls.
+            </div>
+          </div>
+        </div>
+
+        <!-- Core Capabilities Row: 3 Pillars -->
+        <div class="arch-grid-3">
+          <div class="arch-box arch-box-purple">
+            <span class="arch-card-tag purple">Multi-Agent Dispatch</span>
+            <div class="arch-header" style="color: var(--accent-purple);">Agent Orchestrator</div>
+            <div class="arch-desc">
+              Routes each task to the right agent, tool, or model in real time and maintains conversational context across disparate systems.
+            </div>
+          </div>
+
+          <div class="arch-box arch-box-blue">
+            <span class="arch-card-tag blue">Extensibility & Runtime</span>
+            <div class="arch-header" style="color: var(--accent-cyan);">Open Agent and Model Choice</div>
+            <div class="arch-desc">
+              Build custom agents with IBM Bob & ADK, import pre-built domain agents, or connect third-party & MCP agents with zero vendor lock-in.
+            </div>
+          </div>
+
+          <div class="arch-box arch-box-teal">
+            <span class="arch-card-tag teal">Enterprise Trust</span>
+            <div class="arch-header" style="color: var(--accent-teal);">Governance and Observability</div>
+            <div class="arch-desc">
+              Identity & credentials, 5 runtime policy controls, Human-in-the-Loop approval flows, audit logging, and agent performance analytics.
+            </div>
+          </div>
+        </div>
+
+        <!-- Foundation Row: Agents/Tools & Backend Systems -->
+        <div class="arch-grid-2">
+          <div class="arch-box">
+            <div class="arch-header">
+              <span class="arch-num-badge">3</span>
+              <span>Agents, Tools and Models</span>
+            </div>
+            <div class="arch-desc">
+              Pre-built, custom, and third-party agents, Python tool packages, RAG vector knowledge bases, plus flexible LLMs per execution step.
+            </div>
+          </div>
+
+          <div class="arch-box">
+            <div class="arch-header">
+              <span class="arch-num-badge">4</span>
+              <span>Enterprise Systems, APIs and Data</span>
+            </div>
+            <div class="arch-desc">
+              CRM, ERP (SAP / Oracle), Maximo, ServiceNow, PagerDuty, GitLab, Cloud APIs, and unstructured corporate documents.
+            </div>
+          </div>
+        </div>
+
+        <!-- Outcomes Banner -->
+        <div class="arch-outcomes-bar">
+          <div class="arch-outcomes-label">Outcomes</div>
+          <div class="arch-outcomes-text">
+            <strong>Fewer handoffs & less rework</strong> • <strong>Faster task & incident resolution</strong> • <strong>Lower barrier to entry</strong> • <strong>Trusted & auditable AI in production</strong>
+          </div>
+        </div>
       </div>
     </div>
   </section>

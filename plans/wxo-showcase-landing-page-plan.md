@@ -92,3 +92,30 @@ The showcase portal will:
   - `tests/`
   - `wxodemo.py`
 - **Status**: `[x] done`
+
+---
+
+### Sub-Task 5: Integrate WXO Architecture Diagram into Showcase Hero
+- **Intent**: Add a modern, responsive, Carbon-styled architecture diagram directly at the top of `docs/index.html` (immediately below Hero), visualizing the technical platform layers and capabilities that power watsonx Orchestrate.
+- **Expected Outcomes**:
+  - Prominent architectural visualizer with standard enterprise technical terminology:
+    - **Layer 1: Channels & Ingress**: `Users & Channels` (Web chat, HR portals, IT service desk, API consumers) $\rightarrow$ `watsonx Orchestrate Control Plane` (Unified routing, session state, policy enforcement).
+    - **Layer 2: Core Platform Capabilities**:
+      - `Agent Orchestrator`: Real-time task decomposition, supervisor-collaborator dispatch, ReAct reasoning, and cross-system context.
+      - `Open Agent & Model Ecosystem`: Custom agents via Bob/ADK, prebuilt domain agents, 3rd-party/MCP tools, and flexible model selection.
+      - `Governance & Observability`: 5 runtime policy controls (PII, secrets, regex, guardrails, length), Human-in-the-Loop approval gates, audit logging, and tracing.
+    - **Layer 3: Execution & Integration Foundation**:
+      - `Agents, Tools & Knowledge Bases`: Domain scenarios, standalone utility agents, Python tool packages, RAG vector stores.
+      - `Enterprise Systems, APIs & Data`: CRM, ERP, Maximo, ServiceNow, PagerDuty, GitLab, unstructured documents.
+    - **Layer 4: Operational Outcomes**: Unified banner summarizing measurable impact (Zero unreviewed write actions • Accelerated MTTR • Open extensibility without lock-in • Auditable enterprise AI).
+  - Interactive click/hover targets connecting diagram nodes directly to relevant sections (3 Pillars, Bob Spotlight, Scenarios, and Policy Controls).
+  - High visual fidelity in both Dark (G100) and Light (White/G10) Carbon themes.
+- **Todo List**:
+  1. Add responsive CSS rules for the architecture diagram grid, cards, node hierarchy, and status chips.
+  2. Embed the architecture diagram structure into `docs/index.html` right below the hero stats.
+  3. Re-run `build_showcase.py`, `pytest`, and `ruff` to verify consistency.
+- **Relevant Context**:
+  - WXO Architecture Overview Diagram
+  - `docs/index.html`
+  - `scripts/build_showcase.py`
+- **Status**: `[x] done`
